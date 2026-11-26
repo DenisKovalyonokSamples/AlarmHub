@@ -48,3 +48,22 @@ export async function acknowledgeIncident(token: string, id: string): Promise<In
 
   return (await response.json()) as Incident;
 }
+
+export type TimelineEntry = {
+  at: string;
+  kind: string;
+  description: string;
+};
+
+/** Loads the timeline of one incident (device event, opening, acknowledgement). */
+export async function getTimeline(token: string, id: string): Promise<TimelineEntry[]> {
+  const response = await fetch(`${API}/api/incidents/${id}/timeline`, {
+    headers: authHeaders(token)
+  });
+
+  if (!response.ok) {
+    throw new Error(`Loading the timeline failed with ${response.status}`);
+  }
+
+  return (await response.json()) as TimelineEntry[];
+}

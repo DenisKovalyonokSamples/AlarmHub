@@ -38,6 +38,11 @@ internal static class IncidentsEndpoints
             .WithName("AcknowledgeIncident")
             .RequireAuthorization("alarms.write");
 
+        // Timeline of everything that happened to the incident, oldest first.
+        group.MapGet("/{id:guid}/timeline", TimelineAsync)
+            .WithName("GetIncidentTimeline")
+            .RequireAuthorization("alarms.read");
+
         return app;
     }
 
@@ -69,7 +74,8 @@ internal static class IncidentsEndpoints
                 incident.Severity.ToString(),
                 incident.Status.ToString(),
                 incident.Title,
-                incident.OpenedAt))
+                incident.OpenedAt,
+                incident.AcknowledgedAt))
             .ToListAsync(cancellationToken);
 
         return TypedResults.Ok<IReadOnlyCollection<IncidentResponse>>(incidents);
@@ -79,6 +85,7 @@ internal static class IncidentsEndpoints
     private static async Task<Results<Ok<IncidentResponse>, NotFound>> GetAsync(
         Guid id,
         ProcessingDbContext dbContext,
+        TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
         Incident? incident = await dbContext.Incidents
@@ -97,6 +104,7 @@ internal static class IncidentsEndpoints
     private static async Task<Results<Ok<IncidentResponse>, NotFound, Conflict<string>>> AcknowledgeAsync(
         Guid id,
         ProcessingDbContext dbContext,
+        TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
         Incident? incident = await dbContext.Incidents
@@ -109,7 +117,7 @@ internal static class IncidentsEndpoints
 
         try
         {
-            incident.Acknowledge();
+            incident.Acknowledge(timeProvider.GetUtcNow());
         }
         catch (InvalidOperationException exception)
         {
@@ -131,7 +139,50 @@ internal static class IncidentsEndpoints
         incident.Severity.ToString(),
         incident.Status.ToString(),
         incident.Title,
-        incident.OpenedAt);
+        incident.OpenedAt,
+        incident.AcknowledgedAt);
+
+    /// <summary>
+    /// Builds the incident timeline from the aggregate timestamps.
+    /// </summary>
+    /// <remarks>
+    /// The trigger, the opening and the acknowledgement are the three facts the automation console
+    /// shows today. When the processing pipeline starts persisting raw device events, they are added
+    /// here without changing the response contract.
+    /// </remarks>
+    private static async Task<Results<Ok<IReadOnlyCollection<TimelineEntry>>, NotFound>> TimelineAsync(
+        Guid id,
+        ProcessingDbContext dbContext,
+        CancellationToken cancellationToken)
+    {
+        Incident? incident = await dbContext.Incidents
+            .AsNoTracking()
+            .SingleOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
+
+        if (incident is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        List<TimelineEntry> entries =
+        [
+            new(
+                incident.OpenedAt,
+                "device-event",
+                $"Device event {incident.TriggerEventId} received from panel {incident.PanelId}"),
+            new(
+                incident.OpenedAt,
+                "opened",
+                $"Incident opened with severity {incident.Severity}")
+        ];
+
+        if (incident.AcknowledgedAt is { } acknowledgedAt)
+        {
+            entries.Add(new(acknowledgedAt, "acknowledged", "Acknowledged by an operator"));
+        }
+
+        return TypedResults.Ok<IReadOnlyCollection<TimelineEntry>>(entries);
+    }
 
     /// <summary>Incident representation returned by the API.</summary>
     internal sealed record IncidentResponse(
@@ -142,5 +193,9 @@ internal static class IncidentsEndpoints
         string Severity,
         string Status,
         string Title,
-        DateTimeOffset OpenedAt);
+        DateTimeOffset OpenedAt,
+        DateTimeOffset? AcknowledgedAt);
+
+    /// <summary>One entry of the incident timeline.</summary>
+    internal sealed record TimelineEntry(DateTimeOffset At, string Kind, string Description);
 }

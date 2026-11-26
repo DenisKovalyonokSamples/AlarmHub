@@ -36,6 +36,9 @@ public sealed class Incident
     /// <summary>Moment the incident was opened, in UTC.</summary>
     public DateTimeOffset OpenedAt { get; private set; }
 
+    /// <summary>Moment an operator acknowledged the incident, in UTC; null while it is still open.</summary>
+    public DateTimeOffset? AcknowledgedAt { get; private set; }
+
     /// <summary>Required by EF Core.</summary>
     private Incident()
     {
@@ -82,7 +85,8 @@ public sealed class Incident
     }
 
     /// <summary>Moves the incident to acknowledged (operator picked it up).</summary>
-    public void Acknowledge()
+    /// <param name="now">Current UTC timestamp, stored for the incident timeline.</param>
+    public void Acknowledge(DateTimeOffset now)
     {
         if (Status != IncidentStatus.Open)
         {
@@ -90,6 +94,7 @@ public sealed class Incident
         }
 
         Status = IncidentStatus.Acknowledged;
+        AcknowledgedAt = now;
     }
 
     /// <summary>Closes the incident.</summary>

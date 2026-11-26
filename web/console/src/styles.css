@@ -170,3 +170,65 @@ header {
   background: #0b1120;
   color: #e2e8f0;
 }
+
+.incident-row {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  width: 100%;
+  display: grid;
+  gap: 10px;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.incident-row:hover strong {
+  color: #93c5fd;
+}
+
+.chevron {
+  color: #64748b;
+}
+
+.incident-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.timeline {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 12px 0 0;
+  border-top: 1px solid #1f2937;
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.timeline li {
+  display: grid;
+  grid-template-columns: 92px 110px 1fr;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.timeline-time {
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline-kind {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #94a3b8;
+}
+
+.timeline-kind.kind-acknowledged {
+  color: #34d399;
+}
+
+.timeline-kind.kind-device-event {
+  color: #fbbf24;
+}

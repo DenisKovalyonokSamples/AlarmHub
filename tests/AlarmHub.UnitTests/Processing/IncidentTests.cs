@@ -46,9 +46,21 @@ public sealed class IncidentTests
     {
         Incident incident = OpenIncident();
 
-        incident.Acknowledge();
+        incident.Acknowledge(DateTimeOffset.UtcNow);
 
         Assert.Equal(IncidentStatus.Acknowledged, incident.Status);
+    }
+
+    /// <summary>The acknowledgement timestamp feeds the incident timeline, so it must be stored.</summary>
+    [Fact]
+    public void Acknowledge_RecordsTimestamp()
+    {
+        Incident incident = OpenIncident();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+
+        incident.Acknowledge(now);
+
+        Assert.Equal(now, incident.AcknowledgedAt);
     }
 
     /// <summary>Acknowledging twice is a state-machine violation, not a silent no-op.</summary>
@@ -56,9 +68,9 @@ public sealed class IncidentTests
     public void Acknowledge_Twice_Throws()
     {
         Incident incident = OpenIncident();
-        incident.Acknowledge();
+        incident.Acknowledge(DateTimeOffset.UtcNow);
 
-        Assert.Throws<InvalidOperationException>(() => incident.Acknowledge());
+        Assert.Throws<InvalidOperationException>(() => incident.Acknowledge(DateTimeOffset.UtcNow));
     }
 
     /// <summary>Closing is allowed once and only once.</summary>

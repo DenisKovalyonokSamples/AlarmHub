@@ -122,3 +122,4 @@ dotnet test AlarmHub.slnx
 - Production deployment applying migrations as a pipeline step (`dotnet ef database update`); development applies them at startup.
 - Azure deployment: Container Apps, Service Bus, Key Vault for signing certificates.
 
+

@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
-import { acknowledgeIncident, listIncidents, type Incident } from "./api";
+import {
+  acknowledgeIncident,
+  getTimeline,
+  listIncidents,
+  type Incident,
+  type TimelineEntry
+} from "./api";
 import { getToken, login, logout } from "./auth";
 
 /**
- * Operations console: one screen with the incident queue.
+ * Operations console: the incident queue plus the timeline of the selected incident.
  *
  * The token lives in session storage, so a refresh keeps the operator signed in inside the tab and
  * closing the tab ends the session.
@@ -17,6 +23,8 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [timeline, setTimeline] = useState<TimelineEntry[]>([]);
 
   const load = useCallback(async (accessToken: string) => {
     setLoading(true);
@@ -36,6 +44,27 @@ export function App() {
       void load(token);
     }
   }, [token, load]);
+
+  async function openTimeline(id: string) {
+    if (!token) {
+      return;
+    }
+
+    if (selectedId === id) {
+      setSelectedId(null);
+      setTimeline([]);
+      return;
+    }
+
+    setSelectedId(id);
+    setError(null);
+
+    try {
+      setTimeline(await getTimeline(token, id));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Loading the timeline failed");
+    }
+  }
 
   async function handleSignIn(event: React.FormEvent) {
     event.preventDefault();
@@ -60,6 +89,10 @@ export function App() {
     try {
       await acknowledgeIncident(token, id);
       await load(token);
+
+      if (selectedId === id) {
+        setTimeline(await getTimeline(token, id));
+      }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Acknowledge failed");
     } finally {
@@ -123,6 +156,8 @@ export function App() {
               logout();
               setToken(null);
               setIncidents([]);
+              setSelectedId(null);
+              setTimeline([]);
             }}
           >
             Sign out
@@ -136,23 +171,43 @@ export function App() {
       <ul className="incidents">
         {incidents.map((incident) => (
           <li key={incident.id} className={`incident severity-${incident.severity.toLowerCase()}`}>
-            <div className="incident-main">
-              <span className="badge">{incident.severity}</span>
-              <strong>{incident.title}</strong>
-              <span className="muted">site {incident.siteId.slice(0, 8)}</span>
-            </div>
-            <div className="incident-meta">
-              <span>{new Date(incident.openedAt).toLocaleString()}</span>
-              <span className="status">{incident.status}</span>
-              {incident.status === "Open" && (
+            <button className="incident-row" onClick={() => void openTimeline(incident.id)}>
+              <div className="incident-main">
+                <span className="badge">{incident.severity}</span>
+                <strong>{incident.title}</strong>
+                <span className="muted">site {incident.siteId.slice(0, 8)}</span>
+              </div>
+              <div className="incident-meta">
+                <span>{new Date(incident.openedAt).toLocaleString()}</span>
+                <span className="status">{incident.status}</span>
+                <span className="chevron">{selectedId === incident.id ? "▾" : "▸"}</span>
+              </div>
+            </button>
+
+            {incident.status === "Open" && (
+              <div className="incident-actions">
                 <button
                   disabled={busyId === incident.id}
                   onClick={() => void handleAcknowledge(incident.id)}
                 >
                   {busyId === incident.id ? "Acknowledging…" : "Acknowledge"}
                 </button>
-              )}
-            </div>
+              </div>
+            )}
+
+            {selectedId === incident.id && (
+              <ol className="timeline">
+                {timeline.map((entry) => (
+                  <li key={`${entry.kind}-${entry.at}`}>
+                    <span className="timeline-time">
+                      {new Date(entry.at).toLocaleTimeString()}
+                    </span>
+                    <span className={`timeline-kind kind-${entry.kind}`}>{entry.kind}</span>
+                    <span>{entry.description}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
           </li>
         ))}
       </ul>
