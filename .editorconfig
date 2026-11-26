@@ -76,3 +76,10 @@ csharp_new_line_before_finally = true
 csharp_indent_case_contents = true
 csharp_space_after_cast = false
 csharp_space_around_binary_operators = before_and_after
+
+# EF Core generated migrations: keep them readable but do not enforce hand-written style rules.
+[**/Migrations/**]
+generated_code = true
+dotnet_diagnostic.IDE0161.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA1707.severity = none

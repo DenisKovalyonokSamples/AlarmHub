@@ -90,7 +90,7 @@ WebApplication app = builder.Build();
 if (app.Environment.IsDevelopment())
 {
     using IServiceScope scope = app.Services.CreateScope();
-    scope.ServiceProvider.GetRequiredService<AlarmHubDbContext>().Database.EnsureCreated();
+    scope.ServiceProvider.GetRequiredService<AlarmHubDbContext>().Database.Migrate();
 }
 
 app.UseExceptionHandler();

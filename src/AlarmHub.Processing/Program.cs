@@ -73,7 +73,7 @@ IHost host = builder.Build();
 if (builder.Environment.IsDevelopment())
 {
     using IServiceScope scope = host.Services.CreateScope();
-    scope.ServiceProvider.GetRequiredService<ProcessingDbContext>().Database.EnsureCreated();
+    scope.ServiceProvider.GetRequiredService<ProcessingDbContext>().Database.Migrate();
 }
 
 await host.RunAsync();

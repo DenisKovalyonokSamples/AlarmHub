@@ -70,7 +70,7 @@ WebApplication app = builder.Build();
 if (app.Environment.IsDevelopment())
 {
     using IServiceScope scope = app.Services.CreateScope();
-    scope.ServiceProvider.GetRequiredService<IngestDbContext>().Database.EnsureCreated();
+    scope.ServiceProvider.GetRequiredService<IngestDbContext>().Database.Migrate();
 }
 
 app.UseExceptionHandler();

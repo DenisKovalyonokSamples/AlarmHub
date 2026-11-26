@@ -1,5 +1,4 @@
 ﻿using System.Diagnostics;
-using System.Diagnostics;
 using System.Text.Json;
 using AlarmHub.Contracts.Incidents;
 using AlarmHub.Notifications.Domain;

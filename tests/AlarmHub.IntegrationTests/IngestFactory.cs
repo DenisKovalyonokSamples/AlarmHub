@@ -20,8 +20,7 @@ namespace AlarmHub.IntegrationTests;
 /// </remarks>
 public sealed class IngestFactory : WebApplicationFactory<DeviceEventRecord>, IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder()
-        .WithImage("postgres:17-alpine")
+    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:17-alpine")
         .WithDatabase("alarmhub_ingest")
         .WithUsername("alarm")
         .WithPassword("alarm")

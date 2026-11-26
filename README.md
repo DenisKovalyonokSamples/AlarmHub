@@ -1,4 +1,4 @@
-# AlarmHub
+﻿# AlarmHub
 
 Alarm lifecycle platform for a security company: customers, protected sites, alarm panels,
 device telemetry, incidents and operator notifications, built as an event-driven .NET 10
@@ -42,12 +42,12 @@ Every service owns its database. Nothing is shared except the integration contra
 
 | Service | Responsibility | Database |
 |---|---|---|
-| `AlarmHub.Api` | Customers → sites → panels → sensors, panel API keys, incident queries | `alarmhub_api` |
+| `AlarmHub.Api` | Customers в†’ sites в†’ panels в†’ sensors, panel API keys, incident queries | `alarmhub_api` |
 | `AlarmHub.Ingest` | Accepts device telemetry, verifies panel keys, stores raw events, publishes `DeviceEventReceivedV1` | `alarmhub_ingest` |
 | `AlarmHub.Processing` | Rules engine: turns events into incidents, publishes `IncidentOpenedV1` | `alarmhub_processing` |
 | `AlarmHub.Notifications` | Delivers incident alerts, records delivery history | `alarmhub_notifications` |
 | `AlarmHub.Identity` | OAuth 2.0 token endpoint (OpenIddict), scopes `alarms.read`, `alarms.write`, `devices.ingest` | `alarmhub_identity` |
-| `AlarmHub.Contracts` | Versioned integration events shared by all services | — |
+| `AlarmHub.Contracts` | Versioned integration events shared by all services | вЂ” |
 
 ## How the reliability patterns fit together
 
@@ -58,7 +58,7 @@ Every service owns its database. Nothing is shared except the integration contra
 - **Dead-lettering.** Unknown panels and unreadable bodies are dead-lettered with a reason instead of
   being retried forever.
 - **Tracing.** The outbox row stores the W3C `traceparent`, the dispatcher resumes it before publishing
-  and consumers continue it, so one trace covers `ingest → processing → notifications`.
+  and consumers continue it, so one trace covers `ingest в†’ processing в†’ notifications`.
 - **Authorization.** Tokens are validated against the identity service (or Auth0 via `Auth:Authority`);
   endpoints require the narrowest scope they need.
 
@@ -100,9 +100,9 @@ Endpoints:
 dotnet test AlarmHub.slnx
 ```
 
-- **Unit** — alarm policy and domain invariants (36 assertions in total).
-- **Architecture** — contracts must not depend on infrastructure, domain must not reach into EF Core.
-- **Integration** — API and ingest booted against throwaway PostgreSQL containers; idempotency and
+- **Unit** вЂ” alarm policy and domain invariants (36 assertions in total).
+- **Architecture** вЂ” contracts must not depend on infrastructure, domain must not reach into EF Core.
+- **Integration** вЂ” API and ingest booted against throwaway PostgreSQL containers; idempotency and
   HTTP contracts verified over real HTTP.
 
 ## Configuration
@@ -119,5 +119,6 @@ dotnet test AlarmHub.slnx
 
 - React + TypeScript operations console (live incidents, incident timeline).
 - Authorization-code flow and a customer portal on top of the identity service.
-- EF migrations in the deployment pipeline (development currently uses `EnsureCreated`).
+- Production deployment applying migrations as a pipeline step (`dotnet ef database update`); development applies them at startup.
 - Azure deployment: Container Apps, Service Bus, Key Vault for signing certificates.
+

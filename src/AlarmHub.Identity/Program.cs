@@ -86,7 +86,7 @@ if (app.Environment.IsDevelopment())
 {
     using IServiceScope scope = app.Services.CreateScope();
     IdentityDbContext dbContext = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-    await dbContext.Database.EnsureCreatedAsync();
+    await dbContext.Database.MigrateAsync();
 
     await IdentitySeeder.SeedAsync(scope.ServiceProvider, app.Configuration);
 }
