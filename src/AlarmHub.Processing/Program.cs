@@ -1,11 +1,21 @@
+using AlarmHub.Processing.Endpoints;
 using AlarmHub.Processing.Infrastructure;
 using AlarmHub.Processing.Messaging;
 using Azure.Messaging.ServiceBus;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
-HostApplicationBuilder builder = Host.CreateApplicationBuilder(args);
+WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddProblemDetails();
+builder.Services.AddOpenApi();
+builder.Services.AddHealthChecks();
 
 builder.Services.AddDbContext<ProcessingDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("Processing")));
@@ -17,6 +27,31 @@ builder.Services.AddHttpClient<IPanelDirectory, HttpPanelDirectory>(client =>
     client.BaseAddress = new Uri(builder.Configuration["Services:ApiBaseAddress"] ?? "http://localhost:5080");
 });
 
+// The console reads incidents from this service, so it validates tokens the same way the API does.
+string authority = builder.Configuration["Auth:Authority"] ?? "http://localhost:5082";
+string audience = builder.Configuration["Auth:Audience"] ?? "alarmhub-api";
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.Authority = authority;
+        options.Audience = audience;
+        options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
+        options.TokenValidationParameters.ValidateAudience = false;
+    });
+
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("alarms.read", policy => policy.RequireAssertion(context => HasScope(context.User, "alarms.read")));
+    options.AddPolicy("alarms.write", policy => policy.RequireAssertion(context => HasScope(context.User, "alarms.write")));
+});
+
+static bool HasScope(System.Security.Claims.ClaimsPrincipal user, string scope) =>
+    user.Claims
+        .Where(claim => claim.Type == "scope")
+        .SelectMany(claim => claim.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        .Contains(scope, StringComparer.Ordinal);
+
 string? serviceBusConnection = builder.Configuration.GetConnectionString("ServiceBus");
 string consumeTopic = builder.Configuration["ServiceBus:Topic"] ?? "device-events";
 string publishTopic = builder.Configuration["ServiceBus:PublishTopic"] ?? "incidents";
@@ -24,7 +59,7 @@ string subscriptionName = builder.Configuration["ServiceBus:Subscription"] ?? "p
 
 if (string.IsNullOrWhiteSpace(serviceBusConnection))
 {
-    // Without a broker the service still starts, so the host is testable; no messages will arrive.
+    // Without a broker the service still starts and serves the read API; no messages will arrive.
     builder.Services.AddSingleton<IIntegrationEventPublisher, LoggingIntegrationEventPublisher>();
 }
 else
@@ -39,7 +74,6 @@ else
         .GetRequiredService<ServiceBusClient>()
         .CreateProcessor(consumeTopic, subscriptionName, new ServiceBusProcessorOptions
         {
-            // One prefetch keeps throughput predictable without holding a large buffer of messages.
             PrefetchCount = 10,
             MaxConcurrentCalls = 4,
             AutoCompleteMessages = false
@@ -56,6 +90,7 @@ builder.Services.AddOpenTelemetry()
     .WithTracing(tracing => tracing
         .AddSource("Azure.Messaging.ServiceBus")
         .AddSource("AlarmHub.Processing.Trace")
+        .AddAspNetCoreInstrumentation()
         .AddHttpClientInstrumentation()
         .AddOtlpExporter(options =>
         {
@@ -67,14 +102,35 @@ builder.Services.AddOpenTelemetry()
             }
         }));
 
-IHost host = builder.Build();
+WebApplication app = builder.Build();
 
-// Development convenience: create the schema on startup (production applies EF migrations).
-if (builder.Environment.IsDevelopment())
+// Development convenience: apply migrations at startup (production uses `dotnet ef database update`).
+if (app.Environment.IsDevelopment())
 {
-    using IServiceScope scope = host.Services.CreateScope();
+    using IServiceScope scope = app.Services.CreateScope();
     scope.ServiceProvider.GetRequiredService<ProcessingDbContext>().Database.Migrate();
 }
 
-await host.RunAsync();
+app.UseExceptionHandler();
 
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+}
+
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapHealthChecks("/health/live");
+app.MapHealthChecks("/health/ready");
+
+app.MapIncidentsEndpoints();
+
+app.Run();
+
+/// <summary>
+/// Marker type used by integration tests to boot the processing service.
+/// </summary>
+public partial class Program
+{
+}
