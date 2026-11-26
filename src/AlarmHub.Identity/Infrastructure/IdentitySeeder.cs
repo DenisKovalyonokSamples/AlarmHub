@@ -4,10 +4,11 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 namespace AlarmHub.Identity.Infrastructure;
 
 /// <summary>
-/// Creates the demo OAuth client and scopes used by local development and integration tests.
+/// Creates the demo OAuth clients and scopes used by local development and integration tests.
 /// </summary>
 /// <remarks>
-/// Seeding is idempotent: running the service twice does not duplicate clients or scopes.
+/// Seeding is idempotent and self-healing: an existing client is updated to match the descriptor in
+/// code, so changing scopes or grant types during development does not require manual SQL.
 /// Credentials come from configuration so they never live in source control.
 /// </remarks>
 internal static class IdentitySeeder
@@ -15,7 +16,10 @@ internal static class IdentitySeeder
     /// <summary>Client id used by the console and by the smoke-test scripts.</summary>
     public const string DemoClientId = "alarmhub-console";
 
-    /// <summary>Creates scopes and the demo client when they are missing.</summary>
+    /// <summary>Public client id used by the React console.</summary>
+    public const string SpaClientId = "alarmhub-console-spa";
+
+    /// <summary>Creates or updates scopes and clients.</summary>
     /// <param name="services">Scoped service provider.</param>
     /// <param name="configuration">Configuration holding the demo client secret.</param>
     public static async Task SeedAsync(IServiceProvider services, IConfiguration configuration)
@@ -36,27 +40,66 @@ internal static class IdentitySeeder
             }
         }
 
-        // FindByClientIdAsync returns the stored application instance (or null), not a string.
-        object? existing = await applicationManager.FindByClientIdAsync(DemoClientId);
+        string secret = configuration["Identity:DemoClientSecret"] ?? "dev-secret-change-me";
+
+        await UpsertAsync(applicationManager, new OpenIddictApplicationDescriptor
+        {
+            ClientId = DemoClientId,
+            ClientType = ClientTypes.Confidential,
+            ClientSecret = secret,
+            DisplayName = "AlarmHub console (demo)",
+            Permissions =
+            {
+                Permissions.Endpoints.Token,
+                Permissions.GrantTypes.ClientCredentials,
+                Permissions.Prefixes.Scope + "alarms.read",
+                Permissions.Prefixes.Scope + "alarms.write",
+                Permissions.Prefixes.Scope + "devices.ingest"
+            }
+        });
+
+        // Public SPA client: no secret, development password grant (production switches to Auth0).
+        await UpsertAsync(applicationManager, new OpenIddictApplicationDescriptor
+        {
+            ClientId = SpaClientId,
+            ClientType = ClientTypes.Public,
+            DisplayName = "AlarmHub operations console (SPA)",
+            Permissions =
+            {
+                Permissions.Endpoints.Token,
+                Permissions.GrantTypes.Password,
+                Permissions.Prefixes.Scope + "alarms.read",
+                Permissions.Prefixes.Scope + "alarms.write"
+            }
+        });
+    }
+
+    /// <summary>Creates the application or replaces its descriptor when it already exists.</summary>
+    /// <param name="manager">OpenIddict application manager.</param>
+    /// <param name="descriptor">Desired state.</param>
+    private static async Task UpsertAsync(
+        IOpenIddictApplicationManager manager,
+        OpenIddictApplicationDescriptor descriptor)
+    {
+        object? existing = await manager.FindByClientIdAsync(descriptor.ClientId!);
 
         if (existing is null)
         {
-            string secret = configuration["Identity:DemoClientSecret"] ?? "dev-secret-change-me";
-
-            await applicationManager.CreateAsync(new OpenIddictApplicationDescriptor
+            await manager.CreateAsync(descriptor);
+        }
+        else
+        {
+            try
             {
-                ClientId = DemoClientId,
-                ClientSecret = secret,
-                DisplayName = "AlarmHub console (demo)",
-                Permissions =
-                {
-                    Permissions.Endpoints.Token,
-                    Permissions.GrantTypes.ClientCredentials,
-                    Permissions.Prefixes.Scope + "alarms.read",
-                    Permissions.Prefixes.Scope + "alarms.write",
-                    Permissions.Prefixes.Scope + "devices.ingest"
-                }
-            });
+                await manager.UpdateAsync(existing, descriptor);
+            }
+            catch (Exception)
+            {
+                // Descriptor changes that cannot be applied in place (for example grant-type changes)
+                // are handled by recreating the client; development only, no tokens need to survive.
+                await manager.DeleteAsync(existing);
+                await manager.CreateAsync(descriptor);
+            }
         }
     }
 }

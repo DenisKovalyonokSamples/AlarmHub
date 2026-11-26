@@ -48,3 +48,9 @@ Desktop.ini
 ## Docker / local data
 .data/
 .logs/
+
+## Frontend
+node_modules/
+dist/
+*.tmpdir/
+*.local

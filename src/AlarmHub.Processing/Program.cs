@@ -17,6 +17,13 @@ builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 builder.Services.AddHealthChecks();
 
+// The React console calls this API from the Vite dev server during development.
+builder.Services.AddCors(options => options.AddPolicy("console", policy => policy
+    .WithOrigins("http://localhost:5173")
+    .AllowAnyHeader()
+    .AllowAnyMethod()));
+
+
 builder.Services.AddDbContext<ProcessingDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("Processing")));
 
@@ -117,6 +124,8 @@ if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
+
+app.UseCors("console");
 
 app.UseAuthentication();
 app.UseAuthorization();

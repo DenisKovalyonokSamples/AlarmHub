@@ -141,7 +141,10 @@ services:
       ConnectionStrings__Processing: Host=postgres;Port=5432;Database=alarmhub_processing;Username=alarm;Password=alarm
       ConnectionStrings__ServiceBus: Endpoint=sb://servicebus;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;
       Services__ApiBaseAddress: http://api:8080
+      Auth__Authority: http://identity:8080
       OpenTelemetry__Endpoint: http://otel-collector:4317
+    ports:
+      - "5083:8080"
 
   notifications:
     profiles: ["app"]
@@ -163,4 +166,5 @@ services:
 
 volumes:
   alarmhub-pgdata:
+
 

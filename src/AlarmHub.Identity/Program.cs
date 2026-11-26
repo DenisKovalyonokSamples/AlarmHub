@@ -13,6 +13,14 @@ builder.Services.AddHealthChecks();
 // Token endpoint protection and future policy-based checks for the identity host itself.
 builder.Services.AddAuthorization();
 
+// The React console runs on the Vite dev server during development and calls the token endpoint
+// directly, so the origin must be allowed explicitly.
+builder.Services.AddCors(options => options.AddPolicy("console", policy => policy
+    .WithOrigins("http://localhost:5173")
+    .AllowAnyHeader()
+    .AllowAnyMethod()));
+
+
 builder.Services.AddDbContext<IdentityDbContext>(options =>
 {
     options.UseNpgsql(builder.Configuration.GetConnectionString("Identity"));
@@ -29,8 +37,9 @@ builder.Services.AddOpenIddict()
     {
         options.SetTokenEndpointUris("/connect/token");
 
-        // Machine-to-machine only for now; interactive flows arrive with the React console.
+        // Machine-to-machine calls and the development console login.
         options.AllowClientCredentialsFlow();
+        options.AllowPasswordFlow();
 
         // Signed JWT access tokens instead of encrypted ones: resource services validate them
         // through the discovery document (the same path works for Auth0 in production).
@@ -51,7 +60,8 @@ builder.Services.AddOpenIddict()
         options.AddDevelopmentEncryptionCertificate();
         options.AddDevelopmentSigningCertificate();
 
-        var aspNetCore = options.UseAspNetCore().EnableTokenEndpointPassthrough();
+        var aspNetCore = options.UseAspNetCore()
+            .EnableTokenEndpointPassthrough();
 
         // The local stack talks plain HTTP inside the docker network; production enforces HTTPS.
         if (builder.Environment.IsDevelopment())
@@ -98,11 +108,14 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+app.UseCors("console");
+
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapHealthChecks("/health/live");
 app.MapHealthChecks("/health/ready");
+
 app.MapTokenEndpoint();
 
 app.Run();

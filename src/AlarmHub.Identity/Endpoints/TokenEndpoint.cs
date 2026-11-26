@@ -7,12 +7,12 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 namespace AlarmHub.Identity.Endpoints;
 
 /// <summary>
-/// Token endpoint for the client-credentials flow.
+/// Token endpoint for client credentials, password (development console) and refresh-less flows.
 /// </summary>
 /// <remarks>
-/// OpenIddict validates the incoming request (client id, scopes, signature) and this endpoint only
-/// authenticates the client and issues the principal. Keeping it explicit makes the flow readable
-/// and easy to extend later with authorization-code and refresh tokens for the React console.
+/// OpenIddict validates the incoming request (client id, scopes) and this endpoint authenticates the
+/// caller. The password grant exists only so the local React console can sign in without a hosted
+/// login page; production replaces it with Auth0 or an authorization-code flow against the portal.
 /// </remarks>
 internal static class TokenEndpoint
 {
@@ -30,14 +30,48 @@ internal static class TokenEndpoint
         return app;
     }
 
-    /// <summary>Authenticates the client and signs the access token.</summary>
+    /// <summary>Authenticates the caller and signs the requested token.</summary>
     /// <param name="context">Current HTTP context.</param>
     /// <param name="applicationManager">OpenIddict application store.</param>
-    private static async Task<IResult> HandleAsync(HttpContext context, IOpenIddictApplicationManager applicationManager)
+    /// <param name="configuration">Configuration holding the development password.</param>
+    private static async Task<IResult> HandleAsync(
+        HttpContext context,
+        IOpenIddictApplicationManager applicationManager,
+        IConfiguration configuration)
     {
         OpenIddictRequest? request = context.GetOpenIddictServerRequest();
 
-        if (request?.ClientId is null || string.IsNullOrEmpty(request.ClientSecret))
+        if (request is null)
+        {
+            return Results.Problem("Malformed token request.", statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        // Development console: any operator e-mail with the shared dev password is accepted.
+        if (request.IsPasswordGrantType())
+        {
+            string? expectedPassword = configuration["Identity:DevPassword"] ?? "dev";
+            string username = request.Username ?? string.Empty;
+
+            if (string.IsNullOrWhiteSpace(username) || request.Password != expectedPassword)
+            {
+                return Results.Problem("Invalid credentials.", statusCode: StatusCodes.Status401Unauthorized);
+            }
+
+            ClaimsIdentity operatorIdentity = new(AuthenticationType, Claims.Name, Claims.Role);
+
+            operatorIdentity.SetClaim(Claims.Subject, username)
+                .SetClaim(Claims.Name, username)
+                .SetScopes(request.GetScopes());
+
+            operatorIdentity.SetDestinations(static _ => [Destinations.AccessToken]);
+
+            return Results.SignIn(
+                new ClaimsPrincipal(operatorIdentity),
+                authenticationScheme: OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+        }
+
+        // Client credentials: the client authenticates with its secret.
+        if (request.ClientId is null || string.IsNullOrEmpty(request.ClientSecret))
         {
             return Results.Problem("Malformed token request.", statusCode: StatusCodes.Status400BadRequest);
         }
