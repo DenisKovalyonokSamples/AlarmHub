@@ -57,4 +57,13 @@ internal static partial class IngestLog
     [LoggerMessage(EventId = 1005, Level = LogLevel.Error,
         Message = "Outbox dispatch failed; retrying on the next tick")]
     public static partial void OutboxDispatchFailed(ILogger logger, Exception exception);
+
+    /// <summary>A panel event was synthesised by the demo simulator instead of a real panel.</summary>
+    /// <param name="logger">Logger.</param>
+    /// <param name="eventType">Event type.</param>
+    /// <param name="panelId">Panel identifier.</param>
+    /// <param name="eventId">Generated event identifier.</param>
+    [LoggerMessage(EventId = 1007, Level = LogLevel.Information,
+        Message = "Simulated {EventType} for panel {PanelId} as event {EventId}")]
+    public static partial void EventSimulated(ILogger logger, DeviceEventType eventType, Guid panelId, Guid eventId);
 }

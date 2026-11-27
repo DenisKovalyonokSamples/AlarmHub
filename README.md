@@ -1,4 +1,4 @@
-﻿# AlarmHub
+# AlarmHub
 
 [![CI](https://github.com/DenisKovalyonokSamples/AlarmHub/actions/workflows/ci.yml/badge.svg)](https://github.com/DenisKovalyonokSamples/AlarmHub/actions/workflows/ci.yml) [![Console E2E](https://github.com/DenisKovalyonokSamples/AlarmHub/actions/workflows/e2e.yml/badge.svg)](https://github.com/DenisKovalyonokSamples/AlarmHub/actions/workflows/e2e.yml)
 
@@ -117,11 +117,33 @@ dotnet test AlarmHub.slnx
 | `Identity:DemoClientSecret` | Secret for the seeded demo client (development only) |
 | `OpenTelemetry:Endpoint` | OTLP collector endpoint |
 
+## Migrations
+
+Development applies migrations at startup so `run-local.ps1` works on a clean machine. Production
+does not: the schema is a deliberate step that runs before the new image takes traffic, and it has
+to be able to fail a pipeline on its own.
+
+```bash
+# One service, explicit connection string (what a deploy step runs)
+pwsh scripts/db/migrate.ps1 -Service Processing -ConnectionString $env:ALARMHUB_PROCESSING
+
+# All five, in dependency order, reading ALARMHUB_* environment variables
+pwsh scripts/db/migrate.ps1 -Service All
+
+# Show the commands without touching a database
+pwsh scripts/db/migrate.ps1 -Service All -WhatIf
+```
+
+`dotnet ef` is pinned as a local tool (`.config/dotnet-tools.json`), so the runner uses the reviewed
+version rather than whatever is installed. The `Migrate databases` workflow (`.github/workflows/migrate.yml`)
+wraps the script with a manual dispatch: choose the environment and one service (or all), optionally
+as a dry run. Connection strings come from environment secrets, never from repository variables.
+
 ## Roadmap
 
 - React + TypeScript operations console (live incidents, incident timeline).
 - Authorization-code flow and a customer portal on top of the identity service.
-- Production deployment applying migrations as a pipeline step (`dotnet ef database update`); development applies them at startup.
+- ✅ Production deployment applying migrations as a pipeline step (`dotnet ef database update`) — `scripts/db/migrate.ps1` + `migrate.yml`; development still applies them at startup.
 - Azure deployment: Container Apps, Service Bus, Key Vault for signing certificates.
 
 

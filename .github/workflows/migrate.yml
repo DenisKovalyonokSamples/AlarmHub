@@ -1,0 +1,89 @@
+name: Migrate databases
+
+# Schema changes are a deploy step, not a side effect of starting a container. This workflow runs
+# `dotnet ef database update` for one service (or all of them) against a chosen environment, so a
+# bad migration fails here - before the new image receives traffic.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'GitHub environment holding the connection strings and the approval rules.'
+        required: true
+        default: 'staging'
+        type: choice
+        options: [staging, production]
+      service:
+        description: 'Which service to migrate. Start with the one whose schema changed.'
+        required: true
+        default: 'All'
+        type: choice
+        options: [All, Identity, Api, Ingest, Processing, Notifications]
+      dry_run:
+        description: 'Print the SQL / commands without touching the database.'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  # Two migrations against the same environment at once is never what anyone wants.
+  group: migrate-${{ inputs.environment }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  migrate:
+    name: Migrate ${{ inputs.service }} (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore AlarmHub.slnx
+
+      # --no-build in the script needs the assemblies; build the migration projects only.
+      - name: Build
+        run: dotnet build AlarmHub.slnx -c Release --no-restore
+
+      - name: Restore local tools
+        run: dotnet tool restore
+
+      # Connection strings are environment secrets, never repository variables: they identify a
+      # database and carry its credentials.
+      - name: Apply migrations
+        shell: pwsh
+        env:
+          ALARMHUB_IDENTITY: ${{ secrets.ALARMHUB_IDENTITY }}
+          ALARMHUB_API: ${{ secrets.ALARMHUB_API }}
+          ALARMHUB_INGEST: ${{ secrets.ALARMHUB_INGEST }}
+          ALARMHUB_PROCESSING: ${{ secrets.ALARMHUB_PROCESSING }}
+          ALARMHUB_NOTIFICATIONS: ${{ secrets.ALARMHUB_NOTIFICATIONS }}
+        run: |
+          $arguments = @('-Service', '${{ inputs.service }}')
+          if ('${{ inputs.dry_run }}' -eq 'true') {
+            ./scripts/db/migrate.ps1 @arguments -WhatIf
+          } else {
+            ./scripts/db/migrate.ps1 @arguments
+          }
+
+      - name: Summary
+        shell: pwsh
+        run: |
+          @"
+          ### Migrations applied
+          | | |
+          |---|---|
+          | Environment | ``${{ inputs.environment }}`` |
+          | Service | ``${{ inputs.service }}`` |
+          | Dry run | ``${{ inputs.dry_run }}`` |
+          | Commit | ``${{ github.sha }}`` |
+          "@ >> $env:GITHUB_STEP_SUMMARY

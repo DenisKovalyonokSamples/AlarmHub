@@ -78,7 +78,7 @@ internal static class SimulatorEndpoints
         dbContext.OutboxMessages.Add(outbox);
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        logger.LogInformation("Simulated {EventType} for panel {PanelId} as event {EventId}", type, request.PanelId, eventId);
+        IngestLog.EventSimulated(logger, type, request.PanelId, eventId);
 
         return TypedResults.Accepted($"/device-events/{eventId}", new SimulatedAlarmResponse(eventId, "queued"));
     }
