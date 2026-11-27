@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   acknowledgeIncident,
   closeIncident,
@@ -41,16 +41,29 @@ export function App() {
   const [simulating, setSimulating] = useState(false);
   const [onboarding, setOnboarding] = useState(false);
 
+  // Responses can arrive out of order when the operator changes the filter while a request is in
+  // flight; only the newest request is allowed to update the list.
+  const loadSequence = useRef(0);
+
   const load = useCallback(async (accessToken: string) => {
+    const sequence = ++loadSequence.current;
     setLoading(true);
     setError(null);
 
     try {
-      setIncidents(await listIncidents(accessToken, statusFilter));
+      const loaded = await listIncidents(accessToken, statusFilter);
+
+      if (sequence === loadSequence.current) {
+        setIncidents(loaded);
+      }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Unknown error");
+      if (sequence === loadSequence.current) {
+        setError(caught instanceof Error ? caught.message : "Unknown error");
+      }
     } finally {
-      setLoading(false);
+      if (sequence === loadSequence.current) {
+        setLoading(false);
+      }
     }
   }, [statusFilter]);
 

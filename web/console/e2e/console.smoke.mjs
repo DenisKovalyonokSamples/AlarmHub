@@ -1,6 +1,9 @@
 // End-to-end smoke of the console: sign in, onboard a customer/site/panel, trigger a simulated
 // alarm, walk the incident through acknowledge and close, then browse the directory and deliveries.
 // Screenshots feed the README.
+//
+// The queue is switched to "All" before the lifecycle starts: the incident then stays in the list
+// while its status changes, so the test never depends on a filter switch racing a re-render.
 import { chromium } from "playwright";
 
 const browser = await chromium.launch();
@@ -20,30 +23,12 @@ page.on("response", (response) => {
 const timelineKinds = async () =>
   (await page.locator(".timeline .timeline-kind").allInnerTexts()).join(",");
 
-/**
- * Opens the timeline of the newest incident.
- *
- * Selecting a row is idempotent, so a click during a queue refresh cannot close the panel; the
- * helper only waits for the timeline entries to render.
- */
-async function openTimeline() {
-  await page.locator(".incident-row").first().click({ timeout: 15000 });
-
-  try {
-    await page.waitForSelector(".timeline .timeline-kind", { timeout: 15000 });
-  } catch {
-    // The list may have refreshed under the click; selecting the row again re-fetches the timeline.
-    await page.locator(".incident-row").first().click({ timeout: 15000 });
-    await page.waitForSelector(".timeline .timeline-kind", { timeout: 30000 });
-  }
-}
-
 /** Waits until the open timeline shows the given lifecycle entry. */
 async function waitForKind(kind) {
   await page.waitForFunction(
     (expected) => document.querySelector(".timeline-panel")?.textContent?.toLowerCase().includes(expected),
     kind.toLowerCase(),
-    { timeout: 30000, polling: 500 }
+    { timeout: 40000, polling: 500 }
   );
 }
 
@@ -65,7 +50,7 @@ console.log(`panel api key length=${apiKey.length}`);
 await page.screenshot({ path: "../../docs/console-onboarding.png" });
 await page.getByRole("button", { name: "Done" }).click();
 
-// 2. The new panel is selected; the simulator must add one open incident to the queue.
+// 2. The new panel is selected; the simulator must add one incident to the queue.
 const before = await page.locator(".incident").count();
 await page.getByRole("button", { name: "Trigger test alarm" }).click();
 await page.waitForFunction(
@@ -75,17 +60,16 @@ await page.waitForFunction(
 );
 console.log(`incidents grow from ${before} to ${await page.locator(".incident").count()}`);
 
-// 3. Timeline, acknowledgement and closure: the full operator lifecycle.
-await openTimeline();
+// 3. Show every status from now on so the row never disappears mid-lifecycle.
+await page.locator("header select").selectOption("");
+await page.waitForSelector(".incident-row", { timeout: 20000 });
+
+await page.locator(".incident-row").first().click();
+await page.waitForSelector(".timeline .timeline-kind", { timeout: 30000 });
 console.log(`timeline=${await timelineKinds()}`);
 await page.screenshot({ path: "../../docs/console-timeline.png" });
 
 await page.getByRole("button", { name: "Acknowledge" }).first().click();
-
-// "All" keeps the incident in the list across transitions; the current filter hides it after each step.
-await page.locator("header select").selectOption("");
-await page.waitForTimeout(1500);
-await openTimeline();
 await waitForKind("acknowledged");
 console.log(`after acknowledge=${await timelineKinds()}`);
 
