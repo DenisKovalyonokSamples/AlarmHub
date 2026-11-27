@@ -38,6 +38,11 @@ internal static class IncidentsEndpoints
             .WithName("AcknowledgeIncident")
             .RequireAuthorization("alarms.write");
 
+        // Operator closes a resolved incident; only acknowledged incidents can be closed.
+        group.MapPost("/{id:guid}/close", CloseAsync)
+            .WithName("CloseIncident")
+            .RequireAuthorization("alarms.write");
+
         // Timeline of everything that happened to the incident, oldest first.
         group.MapGet("/{id:guid}/timeline", TimelineAsync)
             .WithName("GetIncidentTimeline")
@@ -75,7 +80,8 @@ internal static class IncidentsEndpoints
                 incident.Status.ToString(),
                 incident.Title,
                 incident.OpenedAt,
-                incident.AcknowledgedAt))
+                incident.AcknowledgedAt,
+                incident.ClosedAt))
             .ToListAsync(cancellationToken);
 
         return TypedResults.Ok<IReadOnlyCollection<IncidentResponse>>(incidents);
@@ -140,7 +146,36 @@ internal static class IncidentsEndpoints
         incident.Status.ToString(),
         incident.Title,
         incident.OpenedAt,
-        incident.AcknowledgedAt);
+        incident.AcknowledgedAt,
+        incident.ClosedAt);
+
+    /// <summary>Moves an incident to closed once it is acknowledged.</summary>
+    private static async Task<Results<Ok<IncidentResponse>, NotFound, Conflict<string>>> CloseAsync(
+        Guid id,
+        ProcessingDbContext dbContext,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken)
+    {
+        Incident? incident = await dbContext.Incidents
+            .SingleOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
+
+        if (incident is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        try
+        {
+            incident.Close(timeProvider.GetUtcNow());
+        }
+        catch (InvalidOperationException exception)
+        {
+            return TypedResults.Conflict(exception.Message);
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return TypedResults.Ok(Map(incident));
+    }
 
     /// <summary>
     /// Builds the incident timeline from the aggregate timestamps.
@@ -181,6 +216,11 @@ internal static class IncidentsEndpoints
             entries.Add(new(acknowledgedAt, "acknowledged", "Acknowledged by an operator"));
         }
 
+        if (incident.ClosedAt is { } closedAt)
+        {
+            entries.Add(new(closedAt, "closed", "Closed by an operator"));
+        }
+
         return TypedResults.Ok<IReadOnlyCollection<TimelineEntry>>(entries);
     }
 
@@ -194,7 +234,8 @@ internal static class IncidentsEndpoints
         string Status,
         string Title,
         DateTimeOffset OpenedAt,
-        DateTimeOffset? AcknowledgedAt);
+        DateTimeOffset? AcknowledgedAt,
+        DateTimeOffset? ClosedAt);
 
     /// <summary>One entry of the incident timeline.</summary>
     internal sealed record TimelineEntry(DateTimeOffset At, string Kind, string Description);

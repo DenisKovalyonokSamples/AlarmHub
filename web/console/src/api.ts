@@ -68,6 +68,20 @@ export async function acknowledgeIncident(token: string, id: string): Promise<In
   return (await response.json()) as Incident;
 }
 
+/** Closes a resolved incident; only acknowledged incidents can be closed. */
+export async function closeIncident(token: string, id: string): Promise<Incident> {
+  const response = await fetch(`${PROCESSING}/api/incidents/${id}/close`, {
+    method: "POST",
+    headers: authHeaders(token)
+  });
+
+  if (!response.ok) {
+    throw new Error(`Closing the incident failed with ${response.status}`);
+  }
+
+  return (await response.json()) as Incident;
+}
+
 /** Loads the timeline of one incident (device event, opening, acknowledgement). */
 export async function getTimeline(token: string, id: string): Promise<TimelineEntry[]> {
   const response = await fetch(`${PROCESSING}/api/incidents/${id}/timeline`, {

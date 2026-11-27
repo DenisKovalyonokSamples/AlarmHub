@@ -1,5 +1,6 @@
-﻿// End-to-end smoke of the console: sign in, onboard a customer/site/panel, trigger a simulated
-// alarm for the new panel, open the timeline and acknowledge it. Screenshots feed the README.
+// End-to-end smoke of the console: sign in, onboard a customer/site/panel, trigger a simulated
+// alarm, walk the incident through acknowledge and close, then browse the directory.
+// Screenshots feed the README.
 import { chromium } from "playwright";
 
 const browser = await chromium.launch();
@@ -9,6 +10,26 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 page.setDefaultTimeout(60000);
 
 page.on("console", (message) => console.log(`[browser] ${message.type()}: ${message.text()}`));
+
+const timelineKinds = async () =>
+  (await page.locator(".timeline .timeline-kind").allInnerTexts()).join(",");
+
+/** Clicks the row only when the timeline is collapsed; the row toggles it. */
+async function ensureTimelineOpen() {
+  if ((await page.locator(".timeline li").count()) === 0) {
+    await page.locator(".incident-row").first().click();
+  }
+  await page.waitForSelector(".timeline li", { timeout: 20000 });
+}
+
+/** Waits until the open timeline shows the given lifecycle entry. */
+async function waitForKind(kind) {
+  await page.waitForFunction(
+    (expected) => document.querySelector(".timeline")?.textContent?.toLowerCase().includes(expected),
+    kind.toLowerCase(),
+    { timeout: 30000, polling: 500 }
+  );
+}
 
 await page.goto("http://localhost:5173/", { waitUntil: "networkidle" });
 await page.screenshot({ path: "../../docs/console-signin.png" });
@@ -38,14 +59,23 @@ await page.waitForFunction(
 );
 console.log(`incidents grow from ${before} to ${await page.locator(".incident").count()}`);
 
-// 3. Timeline and acknowledgement.
-await page.locator(".incident-row").first().click();
-await page.waitForSelector(".timeline li", { timeout: 10000 });
-console.log(`timeline=${(await page.locator(".timeline .timeline-kind").allInnerTexts()).join(",")}`);
+// 3. Timeline, acknowledgement and closure: the full operator lifecycle.
+await ensureTimelineOpen();
+console.log(`timeline=${await timelineKinds()}`);
 await page.screenshot({ path: "../../docs/console-timeline.png" });
 
 await page.getByRole("button", { name: "Acknowledge" }).first().click();
+
+// "All" keeps the incident in the list across transitions; the current filter hides it after each step.
+await page.locator("header select").selectOption("");
 await page.waitForTimeout(1500);
+await ensureTimelineOpen();
+await waitForKind("acknowledged");
+console.log(`after acknowledge=${await timelineKinds()}`);
+
+await page.getByRole("button", { name: "Close" }).first().click();
+await waitForKind("closed");
+console.log(`after close=${await timelineKinds()}`);
 await page.screenshot({ path: "../../docs/console-incidents.png" });
 
 // 4. Directory: customer -> site -> panel, the ownership view the support team uses.
@@ -59,4 +89,3 @@ console.log(`directory panels=${await page.locator(".directory-panel").count()}`
 await page.screenshot({ path: "../../docs/console-directory.png" });
 
 await browser.close();
-

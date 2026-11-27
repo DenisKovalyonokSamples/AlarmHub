@@ -410,3 +410,13 @@ header {
   align-items: center;
   gap: 10px;
 }
+
+button.secondary {
+  background: #1e293b;
+  border: 1px solid #334155;
+  color: #e2e8f0;
+}
+
+.timeline-kind.kind-closed {
+  color: #60a5fa;
+}

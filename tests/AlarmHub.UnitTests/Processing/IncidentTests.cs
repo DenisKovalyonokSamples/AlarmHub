@@ -73,14 +73,28 @@ public sealed class IncidentTests
         Assert.Throws<InvalidOperationException>(() => incident.Acknowledge(DateTimeOffset.UtcNow));
     }
 
+    /// <summary>The closure timestamp feeds the incident timeline and must be stored.</summary>
+    [Fact]
+    public void Close_RecordsTimestamp()
+    {
+        Incident incident = OpenIncident();
+        incident.Acknowledge(DateTimeOffset.UtcNow);
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+
+        incident.Close(now);
+
+        Assert.Equal(now, incident.ClosedAt);
+        Assert.Equal(IncidentStatus.Closed, incident.Status);
+    }
+
     /// <summary>Closing is allowed once and only once.</summary>
     [Fact]
     public void Close_Twice_Throws()
     {
         Incident incident = OpenIncident();
-        incident.Close();
+        incident.Close(DateTimeOffset.UtcNow);
 
         Assert.Equal(IncidentStatus.Closed, incident.Status);
-        Assert.Throws<InvalidOperationException>(() => incident.Close());
+        Assert.Throws<InvalidOperationException>(() => incident.Close(DateTimeOffset.UtcNow));
     }
 }

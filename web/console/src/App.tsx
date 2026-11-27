@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   acknowledgeIncident,
+  closeIncident,
   getTimeline,
   listIncidents,
   listPanels,
@@ -130,6 +131,28 @@ export function App() {
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Acknowledge failed");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleClose(id: string) {
+    if (!token) {
+      return;
+    }
+
+    setBusyId(id);
+    setError(null);
+
+    try {
+      await closeIncident(token, id);
+      await load(token);
+
+      if (selectedId === id) {
+        setTimeline(await getTimeline(token, id));
+      }
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Closing the incident failed");
     } finally {
       setBusyId(null);
     }
@@ -296,14 +319,25 @@ export function App() {
                   </div>
                 </button>
 
-                {incident.status === "Open" && (
+                {incident.status !== "Closed" && (
                   <div className="incident-actions">
-                    <button
-                      disabled={busyId === incident.id}
-                      onClick={() => void handleAcknowledge(incident.id)}
-                    >
-                      {busyId === incident.id ? "Acknowledging…" : "Acknowledge"}
-                    </button>
+                    {incident.status === "Open" && (
+                      <button
+                        disabled={busyId === incident.id}
+                        onClick={() => void handleAcknowledge(incident.id)}
+                      >
+                        {busyId === incident.id ? "Working…" : "Acknowledge"}
+                      </button>
+                    )}
+                    {incident.status === "Acknowledged" && (
+                      <button
+                        className="secondary"
+                        disabled={busyId === incident.id}
+                        onClick={() => void handleClose(incident.id)}
+                      >
+                        {busyId === incident.id ? "Working…" : "Close"}
+                      </button>
+                    )}
                   </div>
                 )}
 
