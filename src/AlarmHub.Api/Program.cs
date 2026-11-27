@@ -21,7 +21,18 @@ builder.Services.AddOpenApi();
 
 builder.Services.AddHealthChecks();
 
+// The React console reads panels and asks for simulated alarms from the browser.
+builder.Services.AddCors(options => options.AddPolicy("console", policy => policy
+    .WithOrigins("http://localhost:5173")
+    .AllowAnyHeader()
+    .AllowAnyMethod()));
+
+
 // One database per service: the API owns customers, sites, panels and sensors and nothing else.
+// The demo simulator proxies to the ingest service, which owns the outbox.
+builder.Services.AddHttpClient("ingest", client =>
+    client.BaseAddress = new Uri(builder.Configuration["Services:IngestBaseAddress"] ?? "http://localhost:5081"));
+
 builder.Services.AddDbContext<AlarmHubDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("AlarmHub")));
 
@@ -99,6 +110,8 @@ if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
+
+app.UseCors("console");
 
 app.UseAuthentication();
 app.UseAuthorization();

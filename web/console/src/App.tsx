@@ -3,7 +3,10 @@ import {
   acknowledgeIncident,
   getTimeline,
   listIncidents,
+  listPanels,
+  simulateAlarm,
   type Incident,
+  type Panel,
   type TimelineEntry
 } from "./api";
 import { getToken, login, logout } from "./auth";
@@ -25,6 +28,9 @@ export function App() {
   const [loading, setLoading] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [timeline, setTimeline] = useState<TimelineEntry[]>([]);
+  const [panels, setPanels] = useState<Panel[]>([]);
+  const [panelId, setPanelId] = useState<string>("");
+  const [simulating, setSimulating] = useState(false);
 
   const load = useCallback(async (accessToken: string) => {
     setLoading(true);
@@ -44,6 +50,21 @@ export function App() {
       void load(token);
     }
   }, [token, load]);
+
+  // Panels power the demo trigger: the operator picks the hardware that should "report".
+  useEffect(() => {
+    if (!token) {
+      return;
+    }
+
+    listPanels(token)
+      .then((loaded) => {
+        setPanels(loaded);
+        setPanelId((current) => current || loaded[0]?.id || "");
+      })
+      .catch((caught: unknown) =>
+        setError(caught instanceof Error ? caught.message : "Loading panels failed"));
+  }, [token]);
 
   async function openTimeline(id: string) {
     if (!token) {
@@ -75,6 +96,27 @@ export function App() {
       setToken(getToken());
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Sign-in failed");
+    }
+  }
+
+  async function handleSimulate() {
+    if (!token || !panelId) {
+      return;
+    }
+
+    setSimulating(true);
+    setError(null);
+
+    try {
+      await simulateAlarm(token, panelId);
+
+      // The event travels through the broker, so give the pipeline a moment before reloading.
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+      await load(token);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Simulating an alarm failed");
+    } finally {
+      setSimulating(false);
     }
   }
 
@@ -164,6 +206,28 @@ export function App() {
           </button>
         </div>
       </header>
+
+      <section className="simulator">
+        <div>
+          <h2>Simulate panel telemetry</h2>
+          <p className="muted">
+            Fabricates one alarm event; it travels the same ingest → broker → processing path as real hardware.
+          </p>
+        </div>
+        <div className="actions">
+          <select value={panelId} onChange={(event) => setPanelId(event.target.value)}>
+            {panels.length === 0 && <option value="">No panels registered</option>}
+            {panels.map((panel) => (
+              <option key={panel.id} value={panel.id}>
+                {panel.serialNumber} · {panel.model}
+              </option>
+            ))}
+          </select>
+          <button disabled={simulating || !panelId} onClick={() => void handleSimulate()}>
+            {simulating ? "Triggering…" : "Trigger test alarm"}
+          </button>
+        </div>
+      </section>
 
       {error && <p className="error">{error}</p>}
       {loading && <p className="muted">Loading…</p>}

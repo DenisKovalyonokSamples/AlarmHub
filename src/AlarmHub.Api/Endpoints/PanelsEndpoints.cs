@@ -31,6 +31,19 @@ internal static class PanelsEndpoints
             .ProducesValidationProblem()
             .RequireAuthorization("alarms.write");
 
+        group.MapGet("/", ListPanelsAsync)
+            .WithName("ListPanels")
+            .WithSummary("Lists panels, optionally limited to one site")
+            .Produces<IReadOnlyCollection<PanelSummaryResponse>>()
+            .RequireAuthorization("alarms.read");
+
+        group.MapPost("/{panelId:guid}/simulate-alarm", SimulateAlarmAsync)
+            .WithName("SimulateAlarm")
+            .WithSummary("Asks the ingest service to fabricate one panel alarm (demo and tests)")
+            .Produces<SimulatedAlarmResponse>(StatusCodes.Status202Accepted)
+            .ProducesProblem(StatusCodes.Status502BadGateway)
+            .RequireAuthorization("alarms.write");
+
         group.MapGet("/{id:guid}", GetPanelAsync)
             .WithName("GetPanel")
             .WithSummary("Returns a panel with its sensors")
@@ -39,6 +52,73 @@ internal static class PanelsEndpoints
             .RequireAuthorization("alarms.read");
 
         return app;
+    }
+
+    /// <summary>Lists panels, newest first, optionally filtered by site.</summary>
+    /// <param name="dbContext">API database.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="siteId">Optional site filter.</param>
+    /// <param name="take">Maximum number of rows (clamped).</param>
+    private static async Task<Ok<IReadOnlyCollection<PanelSummaryResponse>>> ListPanelsAsync(
+        AlarmHubDbContext dbContext,
+        CancellationToken cancellationToken,
+        Guid? siteId = null,
+        int take = 50)
+    {
+        int limit = Math.Clamp(take, 1, 200);
+
+        IQueryable<AlarmPanel> query = dbContext.Panels.AsNoTracking();
+
+        if (siteId is { } filter)
+        {
+            query = query.Where(panel => panel.SiteId == filter);
+        }
+
+        List<PanelSummaryResponse> panels = await query
+            .OrderByDescending(panel => panel.SerialNumber)
+            .Take(limit)
+            .Select(panel => new PanelSummaryResponse(
+                panel.Id,
+                panel.SiteId,
+                panel.SerialNumber,
+                panel.Model,
+                panel.Status.ToString()))
+            .ToListAsync(cancellationToken);
+
+        return TypedResults.Ok<IReadOnlyCollection<PanelSummaryResponse>>(panels);
+    }
+
+    /// <summary>
+    /// Proxies a demo alarm to the ingest service.
+    /// </summary>
+    /// <remarks>
+    /// The console has no panel API key, so it asks the API to simulate the telemetry. Ingest keeps
+    /// owning the outbox, which means the simulated event travels the same path as real hardware.
+    /// </remarks>
+    private static async Task<Results<Accepted<SimulatedAlarmResponse>, ProblemHttpResult>> SimulateAlarmAsync(
+        Guid panelId,
+        IHttpClientFactory httpClientFactory,
+        CancellationToken cancellationToken)
+    {
+        HttpClient client = httpClientFactory.CreateClient("ingest");
+
+        HttpResponseMessage response = await client.PostAsJsonAsync(
+            "/internal/simulate-alarm",
+            new { panelId, type = "AlarmTriggered", zone = "1" },
+            cancellationToken);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            return TypedResults.Problem(
+                $"The ingest service answered {(int)response.StatusCode}.",
+                statusCode: StatusCodes.Status502BadGateway);
+        }
+
+        SimulatedAlarmResponse? result = await response.Content.ReadFromJsonAsync<SimulatedAlarmResponse>(cancellationToken);
+
+        return result is null
+            ? TypedResults.Problem("The ingest service returned an empty body.", statusCode: StatusCodes.Status502BadGateway)
+            : TypedResults.Accepted($"/api/panels/{panelId}", result);
     }
 
     /// <summary>Registers a panel at a site.</summary>
@@ -205,4 +285,15 @@ internal static class PanelsEndpoints
         string Status,
         DateTimeOffset? LastSeenAt,
         IReadOnlyCollection<SensorResponse> Sensors);
+
+    /// <summary>Panel row shown in the console picker.</summary>
+    internal sealed record PanelSummaryResponse(
+        Guid Id,
+        Guid SiteId,
+        string SerialNumber,
+        string Model,
+        string Status);
+
+    /// <summary>Result of a simulated alarm.</summary>
+    internal sealed record SimulatedAlarmResponse(Guid EventId, string Status);
 }

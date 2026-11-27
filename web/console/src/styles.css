@@ -1,4 +1,4 @@
-:root {
+﻿:root {
   color-scheme: dark;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   background: #0b1120;
@@ -96,7 +96,9 @@ header {
   border-radius: 10px;
   padding: 14px 16px;
   display: grid;
-  gap: 10px;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 10px 16px;
 }
 
 .incident.severity-alarm {
@@ -193,7 +195,11 @@ header {
 
 .incident-actions {
   display: flex;
-  justify-content: flex-end;
+  justify-self: end;
+}
+
+.timeline {
+  grid-column: 1 / -1;
 }
 
 .timeline {
@@ -232,3 +238,33 @@ header {
 .timeline-kind.kind-device-event {
   color: #fbbf24;
 }
+
+.simulator {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  background: #0f172a;
+  border: 1px dashed #334155;
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 20px;
+}
+
+.simulator h2 {
+  font-size: 14px;
+  margin: 0 0 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #94a3b8;
+}
+
+.simulator .actions {
+  align-items: center;
+}
+
+.simulator button {
+  white-space: nowrap;
+}
+
+

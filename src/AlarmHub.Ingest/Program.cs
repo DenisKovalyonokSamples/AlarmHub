@@ -83,6 +83,7 @@ if (app.Environment.IsDevelopment())
 app.MapHealthChecks("/health/live");
 app.MapHealthChecks("/health/ready");
 app.MapDeviceEventsEndpoints();
+app.MapSimulatorEndpoints();
 
 app.Run();
 

@@ -98,6 +98,7 @@ services:
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__AlarmHub: Host=postgres;Port=5432;Database=alarmhub_api;Username=alarm;Password=alarm
       Auth__Authority: http://identity:8080
+      Services__IngestBaseAddress: http://ingest:8080
       OpenTelemetry__Endpoint: http://otel-collector:4317
     ports:
       - "5080:8080"
@@ -166,5 +167,6 @@ services:
 
 volumes:
   alarmhub-pgdata:
+
 
 

@@ -1,6 +1,10 @@
-/** Typed client for the processing service incident API. */
+/** Typed clients for the two services the console talks to. */
 
-const API = "http://localhost:5083";
+// Incidents and their timeline are owned by the processing service.
+const PROCESSING = "http://localhost:5083";
+
+// Panels and the demo simulator are owned by the core API.
+const CORE = "http://localhost:5080";
 
 export type Incident = {
   id: string;
@@ -11,6 +15,21 @@ export type Incident = {
   status: string;
   title: string;
   openedAt: string;
+  acknowledgedAt: string | null;
+};
+
+export type TimelineEntry = {
+  at: string;
+  kind: string;
+  description: string;
+};
+
+export type Panel = {
+  id: string;
+  siteId: string;
+  serialNumber: string;
+  model: string;
+  status: string;
 };
 
 function authHeaders(token: string): HeadersInit {
@@ -19,7 +38,7 @@ function authHeaders(token: string): HeadersInit {
 
 /** Loads incidents, newest first, optionally filtered by status. */
 export async function listIncidents(token: string, status?: string): Promise<Incident[]> {
-  const url = new URL(`${API}/api/incidents`);
+  const url = new URL(`${PROCESSING}/api/incidents`);
   url.searchParams.set("take", "50");
 
   if (status) {
@@ -37,7 +56,7 @@ export async function listIncidents(token: string, status?: string): Promise<Inc
 
 /** Acknowledges one incident; the API answers 409 when it was already acknowledged. */
 export async function acknowledgeIncident(token: string, id: string): Promise<Incident> {
-  const response = await fetch(`${API}/api/incidents/${id}/acknowledge`, {
+  const response = await fetch(`${PROCESSING}/api/incidents/${id}/acknowledge`, {
     method: "POST",
     headers: authHeaders(token)
   });
@@ -49,15 +68,9 @@ export async function acknowledgeIncident(token: string, id: string): Promise<In
   return (await response.json()) as Incident;
 }
 
-export type TimelineEntry = {
-  at: string;
-  kind: string;
-  description: string;
-};
-
 /** Loads the timeline of one incident (device event, opening, acknowledgement). */
 export async function getTimeline(token: string, id: string): Promise<TimelineEntry[]> {
-  const response = await fetch(`${API}/api/incidents/${id}/timeline`, {
+  const response = await fetch(`${PROCESSING}/api/incidents/${id}/timeline`, {
     headers: authHeaders(token)
   });
 
@@ -66,4 +79,29 @@ export async function getTimeline(token: string, id: string): Promise<TimelineEn
   }
 
   return (await response.json()) as TimelineEntry[];
+}
+
+/** Lists panels so the operator can simulate telemetry for one of them. */
+export async function listPanels(token: string): Promise<Panel[]> {
+  const response = await fetch(`${CORE}/api/panels?take=50`, { headers: authHeaders(token) });
+
+  if (!response.ok) {
+    throw new Error(`Listing panels failed with ${response.status}`);
+  }
+
+  return (await response.json()) as Panel[];
+}
+
+/** Asks the API to fabricate one alarm for the panel; ingest queues it like real hardware. */
+export async function simulateAlarm(token: string, panelId: string): Promise<{ eventId: string; status: string }> {
+  const response = await fetch(`${CORE}/api/panels/${panelId}/simulate-alarm`, {
+    method: "POST",
+    headers: authHeaders(token)
+  });
+
+  if (!response.ok) {
+    throw new Error(`Simulating an alarm failed with ${response.status}`);
+  }
+
+  return (await response.json()) as { eventId: string; status: string };
 }
