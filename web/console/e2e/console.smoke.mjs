@@ -1,4 +1,4 @@
-// End-to-end smoke of the console: sign in, onboard a customer/site/panel, trigger a simulated
+﻿// End-to-end smoke of the console: sign in, onboard a customer/site/panel, trigger a simulated
 // alarm, walk the incident through acknowledge and close, then browse the directory.
 // Screenshots feed the README.
 import { chromium } from "playwright";
@@ -88,4 +88,11 @@ await page.waitForSelector(".directory-panel", { timeout: 20000 });
 console.log(`directory panels=${await page.locator(".directory-panel").count()}`);
 await page.screenshot({ path: "../../docs/console-directory.png" });
 
+// 5. Delivery history: the incident above must have produced at least one sent notification.
+await page.getByRole("button", { name: "Notifications" }).click();
+await page.waitForSelector(".delivery", { timeout: 20000 });
+console.log(`deliveries=${await page.locator(".delivery").count()}`);
+await page.screenshot({ path: "../../docs/console-notifications.png" });
+
 await browser.close();
+

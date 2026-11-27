@@ -163,7 +163,10 @@ services:
       ConnectionStrings__Notifications: Host=postgres;Port=5432;Database=alarmhub_notifications;Username=alarm;Password=alarm
       ConnectionStrings__ServiceBus: Endpoint=sb://servicebus;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;
       Notifications__DefaultRecipient: operations@alarmhub.local
+      Auth__Authority: http://identity:8080
       OpenTelemetry__Endpoint: http://otel-collector:4317
+    ports:
+      - "5084:8080"
 
 volumes:
   alarmhub-pgdata:

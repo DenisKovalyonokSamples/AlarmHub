@@ -420,3 +420,60 @@ button.secondary {
 .timeline-kind.kind-closed {
   color: #60a5fa;
 }
+
+.deliveries {
+  display: grid;
+  gap: 12px;
+}
+
+.deliveries header {
+  margin: 0;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.deliveries h2 {
+  font-size: 15px;
+  margin: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #94a3b8;
+}
+
+.delivery {
+  background: #111827;
+  border: 1px solid #1f2937;
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: grid;
+  gap: 6px;
+}
+
+.delivery-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.delivery-meta {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-size: 12px;
+}
+
+.badge.status-sent {
+  background: #064e3b;
+  color: #6ee7b7;
+}
+
+.badge.status-pending {
+  background: #78350f;
+  color: #fcd34d;
+}
+
+.badge.status-failed {
+  background: #7f1d1d;
+  color: #fca5a5;
+}

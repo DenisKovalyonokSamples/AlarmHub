@@ -1,12 +1,23 @@
+using AlarmHub.Notifications.Endpoints;
 using AlarmHub.Notifications.Infrastructure;
 using AlarmHub.Notifications.Messaging;
 using AlarmHub.Notifications.Notifications;
 using Azure.Messaging.ServiceBus;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
-HostApplicationBuilder builder = Host.CreateApplicationBuilder(args);
+WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddProblemDetails();
+builder.Services.AddOpenApi();
+builder.Services.AddHealthChecks();
 
 builder.Services.AddDbContext<NotificationsDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("Notifications")));
@@ -15,6 +26,33 @@ builder.Services.AddSingleton(TimeProvider.System);
 
 // The provider is swappable: the log sender is used until a real e-mail provider is configured.
 builder.Services.AddSingleton<INotificationSender, LogNotificationSender>();
+
+// The console reads the delivery history, so this service validates tokens like the others do.
+string authority = builder.Configuration["Auth:Authority"] ?? "http://localhost:5082";
+string audience = builder.Configuration["Auth:Audience"] ?? "alarmhub-api";
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.Authority = authority;
+        options.Audience = audience;
+        options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
+        options.TokenValidationParameters.ValidateAudience = false;
+    });
+
+builder.Services.AddAuthorization(options =>
+    options.AddPolicy("alarms.read", policy => policy.RequireAssertion(context => HasScope(context.User, "alarms.read"))));
+
+builder.Services.AddCors(options => options.AddPolicy("console", policy => policy
+    .WithOrigins("http://localhost:5173")
+    .AllowAnyHeader()
+    .AllowAnyMethod()));
+
+static bool HasScope(System.Security.Claims.ClaimsPrincipal user, string scope) =>
+    user.Claims
+        .Where(claim => claim.Type == "scope")
+        .SelectMany(claim => claim.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        .Contains(scope, StringComparer.Ordinal);
 
 string? serviceBusConnection = builder.Configuration.GetConnectionString("ServiceBus");
 string topicName = builder.Configuration["ServiceBus:Topic"] ?? "incidents";
@@ -41,6 +79,8 @@ builder.Services.AddOpenTelemetry()
     .WithTracing(tracing => tracing
         .AddSource("Azure.Messaging.ServiceBus")
         .AddSource("AlarmHub.Notifications.Trace")
+        .AddAspNetCoreInstrumentation()
+        .AddHttpClientInstrumentation()
         .AddOtlpExporter(options =>
         {
             string? endpoint = builder.Configuration["OpenTelemetry:Endpoint"];
@@ -51,13 +91,37 @@ builder.Services.AddOpenTelemetry()
             }
         }));
 
-IHost host = builder.Build();
+WebApplication app = builder.Build();
 
-// Development convenience: create the schema on startup (production applies EF migrations).
-if (builder.Environment.IsDevelopment())
+// Development convenience: apply migrations at startup (production uses `dotnet ef database update`).
+if (app.Environment.IsDevelopment())
 {
-    using IServiceScope scope = host.Services.CreateScope();
+    using IServiceScope scope = app.Services.CreateScope();
     scope.ServiceProvider.GetRequiredService<NotificationsDbContext>().Database.Migrate();
 }
 
-await host.RunAsync();
+app.UseExceptionHandler();
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+}
+
+app.UseCors("console");
+
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapHealthChecks("/health/live");
+app.MapHealthChecks("/health/ready");
+
+app.MapNotificationsEndpoints();
+
+app.Run();
+
+/// <summary>
+/// Marker type used by integration tests to boot the notifications service.
+/// </summary>
+public partial class Program
+{
+}

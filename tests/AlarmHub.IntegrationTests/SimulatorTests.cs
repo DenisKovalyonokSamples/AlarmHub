@@ -29,7 +29,10 @@ public sealed class SimulatorTests(IngestFactory factory) : IClassFixture<Ingest
         await factory.WithDbContextAsync(async dbContext =>
         {
             Assert.True(await dbContext.DeviceEvents.AnyAsync(record => record.EventId == result.EventId));
-            Assert.True(await dbContext.OutboxMessages.AnyAsync(message => message.PublishedAt == null));
+
+            // The dispatcher may publish the row before this assertion runs, so the test checks that
+            // the outbox message exists rather than that it is still pending.
+            Assert.True(await dbContext.OutboxMessages.AnyAsync(message => message.Type == "DeviceEventReceivedV1"));
         });
     }
 

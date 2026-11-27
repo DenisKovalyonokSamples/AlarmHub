@@ -6,6 +6,9 @@ const PROCESSING = "http://localhost:5083";
 // Panels and the demo simulator are owned by the core API.
 const CORE = "http://localhost:5080";
 
+// Delivery history lives in the notifications service.
+const NOTIFICATIONS = "http://localhost:5084";
+
 export type Incident = {
   id: string;
   siteId: string;
@@ -237,4 +240,36 @@ export async function createPanel(
   }
 
   return (await response.json()) as RegisteredPanel;
+}
+
+
+export type Notification = {
+  id: string;
+  incidentId: string;
+  siteId: string;
+  channel: string;
+  recipient: string;
+  subject: string;
+  status: string;
+  attempts: number;
+  sentAt: string | null;
+  lastError: string | null;
+};
+
+/** Loads the delivery history, newest first. */
+export async function listNotifications(token: string, status?: string): Promise<Notification[]> {
+  const url = new URL(`${NOTIFICATIONS}/api/notifications`);
+  url.searchParams.set("take", "50");
+
+  if (status) {
+    url.searchParams.set("status", status);
+  }
+
+  const response = await fetch(url, { headers: authHeaders(token) });
+
+  if (!response.ok) {
+    throw new Error(`Listing notifications failed with ${response.status}`);
+  }
+
+  return (await response.json()) as Notification[];
 }
