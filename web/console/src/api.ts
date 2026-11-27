@@ -105,3 +105,85 @@ export async function simulateAlarm(token: string, panelId: string): Promise<{ e
 
   return (await response.json()) as { eventId: string; status: string };
 }
+
+export type Customer = {
+  id: string;
+  name: string;
+  email: string;
+  isActive: boolean;
+};
+
+export type Site = {
+  id: string;
+  customerId: string;
+  name: string;
+};
+
+export type RegisteredPanel = {
+  id: string;
+  siteId: string;
+  serialNumber: string;
+  model: string;
+  apiKey: string;
+};
+
+/** Creates a customer (the account that owns sites and panels). */
+export async function createCustomer(token: string, name: string, email: string): Promise<Customer> {
+  const response = await fetch(`${CORE}/api/customers`, {
+    method: "POST",
+    headers: { ...authHeaders(token), "Content-Type": "application/json" },
+    body: JSON.stringify({ name, email })
+  });
+
+  if (!response.ok) {
+    throw new Error(`Creating the customer failed with ${response.status}`);
+  }
+
+  return (await response.json()) as Customer;
+}
+
+/** Creates a site for a customer. */
+export async function createSite(
+  token: string,
+  site: {
+    customerId: string;
+    name: string;
+    street: string;
+    city: string;
+    postalCode: string;
+    countryCode: string;
+    timeZoneId: string;
+  }
+): Promise<Site> {
+  const response = await fetch(`${CORE}/api/sites`, {
+    method: "POST",
+    headers: { ...authHeaders(token), "Content-Type": "application/json" },
+    body: JSON.stringify(site)
+  });
+
+  if (!response.ok) {
+    throw new Error(`Creating the site failed with ${response.status}`);
+  }
+
+  return (await response.json()) as Site;
+}
+
+/** Registers a panel and returns the plaintext API key exactly once. */
+export async function createPanel(
+  token: string,
+  siteId: string,
+  serialNumber: string,
+  model: string
+): Promise<RegisteredPanel> {
+  const response = await fetch(`${CORE}/api/panels`, {
+    method: "POST",
+    headers: { ...authHeaders(token), "Content-Type": "application/json" },
+    body: JSON.stringify({ siteId, serialNumber, model })
+  });
+
+  if (!response.ok) {
+    throw new Error(`Registering the panel failed with ${response.status}`);
+  }
+
+  return (await response.json()) as RegisteredPanel;
+}

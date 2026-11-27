@@ -10,6 +10,7 @@ import {
   type TimelineEntry
 } from "./api";
 import { getToken, login, logout } from "./auth";
+import { Onboarding } from "./Onboarding";
 
 /**
  * Operations console: the incident queue plus the timeline of the selected incident.
@@ -31,6 +32,7 @@ export function App() {
   const [panels, setPanels] = useState<Panel[]>([]);
   const [panelId, setPanelId] = useState<string>("");
   const [simulating, setSimulating] = useState(false);
+  const [onboarding, setOnboarding] = useState(false);
 
   const load = useCallback(async (accessToken: string) => {
     setLoading(true);
@@ -52,19 +54,21 @@ export function App() {
   }, [token, load]);
 
   // Panels power the demo trigger: the operator picks the hardware that should "report".
-  useEffect(() => {
-    if (!token) {
-      return;
+  const reloadPanels = useCallback(async (accessToken: string) => {
+    try {
+      const loaded = await listPanels(accessToken);
+      setPanels(loaded);
+      setPanelId((current) => current || loaded[0]?.id || "");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Loading panels failed");
     }
+  }, []);
 
-    listPanels(token)
-      .then((loaded) => {
-        setPanels(loaded);
-        setPanelId((current) => current || loaded[0]?.id || "");
-      })
-      .catch((caught: unknown) =>
-        setError(caught instanceof Error ? caught.message : "Loading panels failed"));
-  }, [token]);
+  useEffect(() => {
+    if (token) {
+      void reloadPanels(token);
+    }
+  }, [token, reloadPanels]);
 
   async function openTimeline(id: string) {
     if (!token) {
@@ -226,8 +230,25 @@ export function App() {
           <button disabled={simulating || !panelId} onClick={() => void handleSimulate()}>
             {simulating ? "Triggering…" : "Trigger test alarm"}
           </button>
+          <button className="ghost" onClick={() => setOnboarding((current) => !current)}>
+            {onboarding ? "Hide onboarding" : "Register panel"}
+          </button>
         </div>
       </section>
+
+      {onboarding && token && (
+        <Onboarding
+          token={token}
+          onRegistered={(registered) => {
+            // Refresh the picker first so the new option exists, then select it for the demo trigger.
+            void reloadPanels(token).then(() => setPanelId(registered.id));
+          }}
+          onClose={() => {
+            setOnboarding(false);
+            void reloadPanels(token);
+          }}
+        />
+      )}
 
       {error && <p className="error">{error}</p>}
       {loading && <p className="muted">Loading…</p>}
