@@ -21,7 +21,7 @@ jobs:
   console:
     name: Console smoke
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 25
 
     steps:
       - uses: actions/checkout@v5
@@ -60,24 +60,28 @@ jobs:
             done
           done
 
-      # The console and the smoke run share one step: a dev server started in an earlier step can be
-      # reaped together with that step's process group.
-      - name: Run the console smoke
+      # The dev server is detached with its output redirected to a file: a background process that
+      # inherits the step's stdout keeps the log stream open and the step never finishes.
+      - name: Start the console
         working-directory: web/console
         run: |
-          npm run dev -- --host 0.0.0.0 &
+          set -euo pipefail
+          nohup npm run dev -- --host 0.0.0.0 > /tmp/vite.log 2>&1 &
+          echo $! > /tmp/vite.pid
           for attempt in $(seq 1 60); do
             if curl --silent --fail http://localhost:5173/ > /dev/null; then
               echo "console is live"
-              break
-            fi
-            if [ "$attempt" -eq 60 ]; then
-              echo "the console did not start" >&2
-              exit 1
+              exit 0
             fi
             sleep 2
           done
-          node e2e/console.smoke.mjs
+          echo "the console did not start" >&2
+          cat /tmp/vite.log >&2
+          exit 1
+
+      - name: Run the smoke scenario
+        working-directory: web/console
+        run: node e2e/console.smoke.mjs
 
       - name: Upload screenshots
         if: always()
@@ -90,6 +94,13 @@ jobs:
       - name: Service logs
         if: failure()
         run: docker compose --profile app logs --no-color --tail 300
+
+      - name: Stop the console
+        if: always()
+        run: |
+          if [ -f /tmp/vite.pid ]; then
+            kill "$(cat /tmp/vite.pid)" 2>/dev/null || true
+          fi
 
       - name: Shut down
         if: always()
