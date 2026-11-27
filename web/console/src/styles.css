@@ -477,3 +477,25 @@ button.secondary {
   background: #7f1d1d;
   color: #fca5a5;
 }
+
+.timeline-panel {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 6px;
+}
+
+.timeline-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid #1f2937;
+  padding-top: 10px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+button.small {
+  padding: 4px 10px;
+  font-size: 11px;
+}

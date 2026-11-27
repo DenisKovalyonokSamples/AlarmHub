@@ -95,14 +95,15 @@ export function App() {
     }
   }
 
+  /**
+   * Opens the timeline of an incident.
+   *
+   * Selecting a row is idempotent: clicking the same incident again re-fetches instead of closing.
+   * Closing is an explicit action (the collapse button) so an operator never loses the timeline by
+   * clicking the row twice, and the queue refreshes cannot flip the panel shut.
+   */
   async function openTimeline(id: string) {
     if (!token) {
-      return;
-    }
-
-    if (selectedId === id) {
-      setSelectedId(null);
-      setTimeline([]);
       return;
     }
 
@@ -112,8 +113,15 @@ export function App() {
     try {
       setTimeline(await getTimeline(token, id));
     } catch (caught) {
+      setTimeline([]);
       setError(caught instanceof Error ? caught.message : "Loading the timeline failed");
     }
+  }
+
+  /** Collapses the timeline panel. */
+  function collapseTimeline() {
+    setSelectedId(null);
+    setTimeline([]);
   }
 
   async function handleAcknowledge(id: string) {
@@ -262,8 +270,7 @@ export function App() {
               logout();
               setToken(null);
               setIncidents([]);
-              setSelectedId(null);
-              setTimeline([]);
+              collapseTimeline();
             }}
           >
             Sign out
@@ -363,15 +370,24 @@ export function App() {
                 )}
 
                 {selectedId === incident.id && (
-                  <ol className="timeline">
-                    {timeline.map((entry) => (
-                      <li key={`${entry.kind}-${entry.at}`}>
-                        <span className="timeline-time">{new Date(entry.at).toLocaleTimeString()}</span>
-                        <span className={`timeline-kind kind-${entry.kind}`}>{entry.kind}</span>
-                        <span>{entry.description}</span>
-                      </li>
-                    ))}
-                  </ol>
+                  <div className="timeline-panel">
+                    <div className="timeline-header">
+                      <span className="muted">Timeline</span>
+                      <button className="ghost small" onClick={collapseTimeline}>
+                        Hide
+                      </button>
+                    </div>
+                    {timeline.length === 0 && <p className="muted">Loading timeline…</p>}
+                    <ol className="timeline">
+                      {timeline.map((entry) => (
+                        <li key={`${entry.kind}-${entry.at}`}>
+                          <span className="timeline-time">{new Date(entry.at).toLocaleTimeString()}</span>
+                          <span className={`timeline-kind kind-${entry.kind}`}>{entry.kind}</span>
+                          <span>{entry.description}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
                 )}
               </li>
             ))}

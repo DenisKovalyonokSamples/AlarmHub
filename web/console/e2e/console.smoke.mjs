@@ -1,5 +1,5 @@
-﻿// End-to-end smoke of the console: sign in, onboard a customer/site/panel, trigger a simulated
-// alarm, walk the incident through acknowledge and close, then browse the directory.
+// End-to-end smoke of the console: sign in, onboard a customer/site/panel, trigger a simulated
+// alarm, walk the incident through acknowledge and close, then browse the directory and deliveries.
 // Screenshots feed the README.
 import { chromium } from "playwright";
 
@@ -23,35 +23,25 @@ const timelineKinds = async () =>
 /**
  * Opens the timeline of the newest incident.
  *
- * The row toggles the timeline, so the helper clicks only when no incident is selected. A queue
- * refresh can also replace the node between click and render, hence the short retry budget.
+ * Selecting a row is idempotent, so a click during a queue refresh cannot close the panel; the
+ * helper only waits for the timeline entries to render.
  */
-async function ensureTimelineOpen() {
-  for (let attempt = 0; attempt < 6; attempt++) {
-    if ((await page.locator(".timeline li").count()) > 0) {
-      return;
-    }
+async function openTimeline() {
+  await page.locator(".incident-row").first().click({ timeout: 15000 });
 
-    // An already selected row is waiting for its timeline response: clicking again would close it.
-    if ((await page.locator(".incident.selected").count()) === 0) {
-      await page.locator(".incident-row").first().click({ timeout: 10000 }).catch(() => undefined);
-    }
-
-    try {
-      await page.waitForSelector(".timeline li", { timeout: 5000 });
-      return;
-    } catch {
-      // Retry: the list may still be refreshing.
-    }
+  try {
+    await page.waitForSelector(".timeline .timeline-kind", { timeout: 15000 });
+  } catch {
+    // The list may have refreshed under the click; selecting the row again re-fetches the timeline.
+    await page.locator(".incident-row").first().click({ timeout: 15000 });
+    await page.waitForSelector(".timeline .timeline-kind", { timeout: 30000 });
   }
-
-  throw new Error("the incident timeline did not open");
 }
 
 /** Waits until the open timeline shows the given lifecycle entry. */
 async function waitForKind(kind) {
   await page.waitForFunction(
-    (expected) => document.querySelector(".timeline")?.textContent?.toLowerCase().includes(expected),
+    (expected) => document.querySelector(".timeline-panel")?.textContent?.toLowerCase().includes(expected),
     kind.toLowerCase(),
     { timeout: 30000, polling: 500 }
   );
@@ -86,7 +76,7 @@ await page.waitForFunction(
 console.log(`incidents grow from ${before} to ${await page.locator(".incident").count()}`);
 
 // 3. Timeline, acknowledgement and closure: the full operator lifecycle.
-await ensureTimelineOpen();
+await openTimeline();
 console.log(`timeline=${await timelineKinds()}`);
 await page.screenshot({ path: "../../docs/console-timeline.png" });
 
@@ -95,7 +85,7 @@ await page.getByRole("button", { name: "Acknowledge" }).first().click();
 // "All" keeps the incident in the list across transitions; the current filter hides it after each step.
 await page.locator("header select").selectOption("");
 await page.waitForTimeout(1500);
-await ensureTimelineOpen();
+await openTimeline();
 await waitForKind("acknowledged");
 console.log(`after acknowledge=${await timelineKinds()}`);
 
@@ -121,5 +111,3 @@ console.log(`deliveries=${await page.locator(".delivery").count()}`);
 await page.screenshot({ path: "../../docs/console-notifications.png" });
 
 await browser.close();
-
-
