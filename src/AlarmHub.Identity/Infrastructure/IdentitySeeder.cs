@@ -58,18 +58,41 @@ internal static class IdentitySeeder
             }
         });
 
-        // Public SPA client: no secret, development password grant (production switches to Auth0).
+        // Public SPA client: no secret, so it uses the authorization-code flow with PKCE (and the
+        // development password grant, which the console still offers for a one-click local sign-in;
+        // production switches to Auth0 or keeps only the code flow).
         await UpsertAsync(applicationManager, new OpenIddictApplicationDescriptor
         {
             ClientId = SpaClientId,
             ClientType = ClientTypes.Public,
             DisplayName = "AlarmHub operations console (SPA)",
+            RedirectUris =
+            {
+                new Uri("http://localhost:5173/auth/callback"),
+                new Uri("http://localhost:3000/auth/callback")
+            },
+            PostLogoutRedirectUris =
+            {
+                new Uri("http://localhost:5173/"),
+                new Uri("http://localhost:3000/")
+            },
             Permissions =
             {
                 Permissions.Endpoints.Token,
+                Permissions.Endpoints.Authorization,
                 Permissions.GrantTypes.Password,
+                Permissions.GrantTypes.AuthorizationCode,
+                Permissions.GrantTypes.RefreshToken,
+                Permissions.ResponseTypes.Code,
                 Permissions.Prefixes.Scope + "alarms.read",
-                Permissions.Prefixes.Scope + "alarms.write"
+                Permissions.Prefixes.Scope + "alarms.write",
+                Permissions.Prefixes.Scope + "offline_access"
+            },
+            Requirements =
+            {
+                // PKCE is mandatory for a public client: without it the code could be replayed by
+                // anyone who reads the redirect.
+                Requirements.Features.ProofKeyForCodeExchange
             }
         });
     }

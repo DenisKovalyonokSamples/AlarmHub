@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore;
+using Microsoft.AspNetCore.Authentication;
 using OpenIddict.Abstractions;
 using OpenIddict.Server.AspNetCore;
 using static OpenIddict.Abstractions.OpenIddictConstants;
@@ -44,6 +45,24 @@ internal static class TokenEndpoint
         if (request is null)
         {
             return Results.Problem("Malformed token request.", statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        // Authorization-code exchange: OpenIddict validated the code and the PKCE verifier, and the
+        // principal it recovered is the one the authorization endpoint signed. Returning it as-is is
+        // what makes the issued access token carry the operator's name and scopes.
+        if (request.IsAuthorizationCodeGrantType() || request.IsRefreshTokenGrantType())
+        {
+            AuthenticateResult result = await context.AuthenticateAsync(
+                OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+
+            if (!result.Succeeded || result.Principal is null)
+            {
+                return Results.Problem("Invalid grant.", statusCode: StatusCodes.Status401Unauthorized);
+            }
+
+            return Results.SignIn(
+                result.Principal,
+                authenticationScheme: OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
         }
 
         // Development console: any operator e-mail with the shared dev password is accepted.

@@ -64,6 +64,27 @@ Every service owns its database. Nothing is shared except the integration contra
 - **Authorization.** Tokens are validated against the identity service (or Auth0 via `Auth:Authority`);
   endpoints require the narrowest scope they need.
 
+## Authentication
+
+Two flows are enabled on the identity service, and they exist for different callers.
+
+| Flow | Caller | Why |
+|---|---|---|
+| **Client credentials** | Smoke scripts, service-to-service jobs | A machine has no user; the scope is the whole story |
+| **Authorization code + PKCE** | Operations console, (future) customer portal | A human signs in once; the browser never sees a client secret |
+| **Password** | Local console only | One-click sign-in while the console is being built; disabled in production |
+
+The sign-in form is served by `AlarmHub.Identity` at `GET /connect/authorize`, not by the SPA. The
+password therefore never leaves the identity host, and the flow works with nothing but a browser:
+`GET` renders the form with the original query string preserved, `POST` validates the credentials
+and answers the authorization request with a code. The token endpoint exchanges that code (and,
+later, the refresh token) without the caller having to present a secret.
+
+PKCE is enforced for the public SPA client (`Requirements.Features.ProofKeyForCodeExchange`), because
+without it anyone who can read the redirect could replay the code. Redirect URIs are allow-listed per
+client in `IdentitySeeder`, and the seed is self-healing: changing scopes or grant types in code
+updates the stored client on the next start.
+
 ## Run it locally
 
 Prerequisites: .NET 10 SDK, Docker Desktop.
@@ -142,7 +163,7 @@ as a dry run. Connection strings come from environment secrets, never from repos
 ## Roadmap
 
 - React + TypeScript operations console (live incidents, incident timeline).
-- Authorization-code flow and a customer portal on top of the identity service.
+- ✅ Authorization-code flow on the identity service (`/connect/authorize`, PKCE, refresh tokens) — customer portal UI still to build.
 - ✅ Production deployment applying migrations as a pipeline step (`dotnet ef database update`) — `scripts/db/migrate.ps1` + `migrate.yml`; development still applies them at startup.
 - Azure deployment: Container Apps, Service Bus, Key Vault for signing certificates.
 
