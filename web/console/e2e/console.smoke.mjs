@@ -10,16 +10,42 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 page.setDefaultTimeout(60000);
 
 page.on("console", (message) => console.log(`[browser] ${message.type()}: ${message.text()}`));
+page.on("requestfailed", (request) => console.log(`[failed] ${request.url()} ${request.failure()?.errorText}`));
+page.on("response", (response) => {
+  if (response.status() >= 400) {
+    console.log(`[http ${response.status()}] ${response.url()}`);
+  }
+});
 
 const timelineKinds = async () =>
   (await page.locator(".timeline .timeline-kind").allInnerTexts()).join(",");
 
-/** Clicks the row only when the timeline is collapsed; the row toggles it. */
+/**
+ * Opens the timeline of the newest incident.
+ *
+ * The row toggles the timeline, so the helper clicks only when no incident is selected. A queue
+ * refresh can also replace the node between click and render, hence the short retry budget.
+ */
 async function ensureTimelineOpen() {
-  if ((await page.locator(".timeline li").count()) === 0) {
-    await page.locator(".incident-row").first().click();
+  for (let attempt = 0; attempt < 6; attempt++) {
+    if ((await page.locator(".timeline li").count()) > 0) {
+      return;
+    }
+
+    // An already selected row is waiting for its timeline response: clicking again would close it.
+    if ((await page.locator(".incident.selected").count()) === 0) {
+      await page.locator(".incident-row").first().click({ timeout: 10000 }).catch(() => undefined);
+    }
+
+    try {
+      await page.waitForSelector(".timeline li", { timeout: 5000 });
+      return;
+    } catch {
+      // Retry: the list may still be refreshing.
+    }
   }
-  await page.waitForSelector(".timeline li", { timeout: 20000 });
+
+  throw new Error("the incident timeline did not open");
 }
 
 /** Waits until the open timeline shows the given lifecycle entry. */
@@ -95,4 +121,5 @@ console.log(`deliveries=${await page.locator(".delivery").count()}`);
 await page.screenshot({ path: "../../docs/console-notifications.png" });
 
 await browser.close();
+
 

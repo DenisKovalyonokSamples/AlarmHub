@@ -72,15 +72,16 @@ export function App() {
   }, [token, load, reloadPanels]);
 
   // The queue polls itself so incidents raised by a panel show up without a manual refresh;
-  // this also keeps the end-to-end smoke independent of exact pipeline latency.
+  // this also keeps the end-to-end smoke independent of exact pipeline latency. Polling pauses while
+  // an incident is expanded so the list does not re-render under the operator reading the timeline.
   useEffect(() => {
-    if (!token) {
+    if (!token || selectedId) {
       return;
     }
 
     const timer = setInterval(() => void load(token), 5000);
     return () => clearInterval(timer);
-  }, [token, load]);
+  }, [token, load, selectedId]);
 
   async function handleSignIn(event: React.FormEvent) {
     event.preventDefault();
@@ -320,7 +321,12 @@ export function App() {
 
           <ul className="incidents">
             {incidents.map((incident) => (
-              <li key={incident.id} className={`incident severity-${incident.severity.toLowerCase()}`}>
+              <li
+                key={incident.id}
+                className={`incident severity-${incident.severity.toLowerCase()}${
+                  selectedId === incident.id ? " selected" : ""
+                }`}
+              >
                 <button className="incident-row" onClick={() => void openTimeline(incident.id)}>
                   <div className="incident-main">
                     <span className="badge">{incident.severity}</span>
