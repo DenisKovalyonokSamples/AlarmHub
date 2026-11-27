@@ -1,0 +1,93 @@
+name: Console E2E
+
+# Boots the whole platform in containers, drives the React console with Playwright and keeps the
+# screenshots as artifacts. Runs on pushes that can change the demo and on demand.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "web/**"
+      - "docker-compose.yml"
+      - "deploy/**"
+      - ".github/workflows/e2e.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  console:
+    name: Console smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/console/package-lock.json
+
+      - name: Install console dependencies
+        working-directory: web/console
+        run: npm ci
+
+      - name: Install Playwright browser
+        working-directory: web/console
+        run: npx playwright install --with-deps chromium
+
+      - name: Start the platform
+        run: docker compose --profile app up -d --build
+
+      - name: Wait for the services
+        run: |
+          set -euo pipefail
+          for port in 5080 5081 5082 5083; do
+            for attempt in $(seq 1 60); do
+              if curl --silent --fail "http://localhost:${port}/health/live" > /dev/null; then
+                echo "port ${port} is live"
+                break
+              fi
+              if [ "$attempt" -eq 60 ]; then
+                echo "port ${port} did not become healthy" >&2
+                exit 1
+              fi
+              sleep 2
+            done
+          done
+
+      - name: Start the console
+        working-directory: web/console
+        run: |
+          npm run dev -- --host 127.0.0.1 &
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://localhost:5173/ > /dev/null; then
+              echo "console is live"
+              break
+            fi
+            sleep 2
+          done
+
+      - name: Run the smoke scenario
+        working-directory: web/console
+        run: node e2e/console.smoke.mjs
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: console-screenshots
+          path: docs/console-*.png
+          if-no-files-found: warn
+
+      - name: Service logs
+        if: failure()
+        run: docker compose --profile app logs --no-color --tail 200
+
+      - name: Shut down
+        if: always()
+        run: docker compose --profile app down -v

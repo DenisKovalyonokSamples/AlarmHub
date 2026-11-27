@@ -1,5 +1,7 @@
 ﻿# AlarmHub
 
+[![CI](https://github.com/DenisKovalyonokSamples/AlarmHub/actions/workflows/ci.yml/badge.svg)](https://github.com/DenisKovalyonokSamples/AlarmHub/actions/workflows/ci.yml) [![Console E2E](https://github.com/DenisKovalyonokSamples/AlarmHub/actions/workflows/e2e.yml/badge.svg)](https://github.com/DenisKovalyonokSamples/AlarmHub/actions/workflows/e2e.yml)
+
 Alarm lifecycle platform for a security company: customers, protected sites, alarm panels,
 device telemetry, incidents and operator notifications, built as an event-driven .NET 10
 microservice system.
@@ -121,6 +123,7 @@ dotnet test AlarmHub.slnx
 - Authorization-code flow and a customer portal on top of the identity service.
 - Production deployment applying migrations as a pipeline step (`dotnet ef database update`); development applies them at startup.
 - Azure deployment: Container Apps, Service Bus, Key Vault for signing certificates.
+
 
 
 
