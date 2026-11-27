@@ -82,14 +82,50 @@ export async function getTimeline(token: string, id: string): Promise<TimelineEn
 }
 
 /** Lists panels so the operator can simulate telemetry for one of them. */
-export async function listPanels(token: string): Promise<Panel[]> {
-  const response = await fetch(`${CORE}/api/panels?take=50`, { headers: authHeaders(token) });
+export async function listPanels(token: string, siteId?: string): Promise<Panel[]> {
+  const url = new URL(`${CORE}/api/panels`);
+  url.searchParams.set("take", "50");
+
+  if (siteId) {
+    url.searchParams.set("siteId", siteId);
+  }
+
+  const response = await fetch(url, { headers: authHeaders(token) });
 
   if (!response.ok) {
     throw new Error(`Listing panels failed with ${response.status}`);
   }
 
   return (await response.json()) as Panel[];
+}
+
+/** Lists customers, newest first. */
+export async function listCustomers(token: string): Promise<Customer[]> {
+  const response = await fetch(`${CORE}/api/customers?take=50`, { headers: authHeaders(token) });
+
+  if (!response.ok) {
+    throw new Error(`Listing customers failed with ${response.status}`);
+  }
+
+  return (await response.json()) as Customer[];
+}
+
+/** Lists sites, optionally limited to one customer. */
+export async function listSites(token: string, customerId?: string): Promise<Site[]> {
+  const url = new URL(`${CORE}/api/sites`);
+  url.searchParams.set("take", "50");
+
+  if (customerId) {
+    url.searchParams.set("customerId", customerId);
+  }
+
+  const response = await fetch(url, { headers: authHeaders(token) });
+
+  if (!response.ok) {
+    throw new Error(`Listing sites failed with ${response.status}`);
+  }
+
+  return (await response.json()) as Site[];
 }
 
 /** Asks the API to fabricate one alarm for the panel; ingest queues it like real hardware. */
@@ -117,6 +153,7 @@ export type Site = {
   id: string;
   customerId: string;
   name: string;
+  address: string;
 };
 
 export type RegisteredPanel = {

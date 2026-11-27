@@ -23,6 +23,12 @@ internal static class CustomersEndpoints
             .ProducesValidationProblem()
             .RequireAuthorization("alarms.write");
 
+        group.MapGet("/", ListCustomersAsync)
+            .WithName("ListCustomers")
+            .WithSummary("Lists customers, newest first")
+            .Produces<IReadOnlyCollection<CustomerResponse>>()
+            .RequireAuthorization("alarms.read");
+
         group.MapGet("/{id:guid}", GetCustomerAsync)
             .WithName("GetCustomer")
             .WithSummary("Returns a customer with their sites")
@@ -48,6 +54,27 @@ internal static class CustomersEndpoints
         CustomerResponse response = new(customer.Id, customer.Name, customer.Email, customer.IsActive);
 
         return TypedResults.Created($"/api/customers/{customer.Id}", response);
+    }
+
+    /// <summary>Lists customers, newest first.</summary>
+    /// <param name="dbContext">API database.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="take">Maximum number of rows (clamped).</param>
+    private static async Task<Ok<IReadOnlyCollection<CustomerResponse>>> ListCustomersAsync(
+        AlarmHubDbContext dbContext,
+        CancellationToken cancellationToken,
+        int take = 50)
+    {
+        int limit = Math.Clamp(take, 1, 200);
+
+        List<CustomerResponse> customers = await dbContext.Customers
+            .AsNoTracking()
+            .OrderByDescending(customer => customer.Name)
+            .Take(limit)
+            .Select(customer => new CustomerResponse(customer.Id, customer.Name, customer.Email, customer.IsActive))
+            .ToListAsync(cancellationToken);
+
+        return TypedResults.Ok<IReadOnlyCollection<CustomerResponse>>(customers);
     }
 
     /// <summary>Returns a single customer together with their sites.</summary>

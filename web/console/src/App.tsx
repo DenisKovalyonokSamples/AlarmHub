@@ -10,16 +10,20 @@ import {
   type TimelineEntry
 } from "./api";
 import { getToken, login, logout } from "./auth";
+import { Customers } from "./Customers";
 import { Onboarding } from "./Onboarding";
 
+type View = "incidents" | "customers";
+
 /**
- * Operations console: the incident queue plus the timeline of the selected incident.
- *
- * The token lives in session storage, so a refresh keeps the operator signed in inside the tab and
- * closing the tab ends the session.
+ * Operations console: incident queue with timeline, panel simulation, and a customer/site/panel
+ * directory. The token lives in session storage, so a refresh keeps the operator signed in inside
+ * the tab and closing the tab ends the session.
  */
 export function App() {
   const [token, setToken] = useState<string | null>(getToken());
+  const [view, setView] = useState<View>("incidents");
+
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>("Open");
   const [email, setEmail] = useState("operator@alarmhub.local");
@@ -29,6 +33,7 @@ export function App() {
   const [loading, setLoading] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [timeline, setTimeline] = useState<TimelineEntry[]>([]);
+
   const [panels, setPanels] = useState<Panel[]>([]);
   const [panelId, setPanelId] = useState<string>("");
   const [simulating, setSimulating] = useState(false);
@@ -47,13 +52,6 @@ export function App() {
     }
   }, [statusFilter]);
 
-  useEffect(() => {
-    if (token) {
-      void load(token);
-    }
-  }, [token, load]);
-
-  // Panels power the demo trigger: the operator picks the hardware that should "report".
   const reloadPanels = useCallback(async (accessToken: string) => {
     try {
       const loaded = await listPanels(accessToken);
@@ -66,9 +64,33 @@ export function App() {
 
   useEffect(() => {
     if (token) {
+      void load(token);
       void reloadPanels(token);
     }
-  }, [token, reloadPanels]);
+  }, [token, load, reloadPanels]);
+
+  // The queue polls itself so incidents raised by a panel show up without a manual refresh;
+  // this also keeps the end-to-end smoke independent of exact pipeline latency.
+  useEffect(() => {
+    if (!token) {
+      return;
+    }
+
+    const timer = setInterval(() => void load(token), 5000);
+    return () => clearInterval(timer);
+  }, [token, load]);
+
+  async function handleSignIn(event: React.FormEvent) {
+    event.preventDefault();
+    setError(null);
+
+    try {
+      await login(email, password);
+      setToken(getToken());
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Sign-in failed");
+    }
+  }
 
   async function openTimeline(id: string) {
     if (!token) {
@@ -88,39 +110,6 @@ export function App() {
       setTimeline(await getTimeline(token, id));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Loading the timeline failed");
-    }
-  }
-
-  async function handleSignIn(event: React.FormEvent) {
-    event.preventDefault();
-    setError(null);
-
-    try {
-      await login(email, password);
-      setToken(getToken());
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Sign-in failed");
-    }
-  }
-
-  async function handleSimulate() {
-    if (!token || !panelId) {
-      return;
-    }
-
-    setSimulating(true);
-    setError(null);
-
-    try {
-      await simulateAlarm(token, panelId);
-
-      // The event travels through the broker, so give the pipeline a moment before reloading.
-      await new Promise((resolve) => setTimeout(resolve, 2500));
-      await load(token);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Simulating an alarm failed");
-    } finally {
-      setSimulating(false);
     }
   }
 
@@ -146,6 +135,27 @@ export function App() {
     }
   }
 
+  async function handleSimulate() {
+    if (!token || !panelId) {
+      return;
+    }
+
+    setSimulating(true);
+    setError(null);
+
+    try {
+      await simulateAlarm(token, panelId);
+
+      // The event travels through the broker, so give the pipeline a moment before reloading.
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+      await load(token);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Simulating an alarm failed");
+    } finally {
+      setSimulating(false);
+    }
+  }
+
   if (!token) {
     return (
       <main className="signin">
@@ -155,12 +165,7 @@ export function App() {
         <form onSubmit={handleSignIn}>
           <label>
             Operator e-mail
-            <input
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              required
-            />
+            <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
           </label>
           <label>
             Password
@@ -184,18 +189,36 @@ export function App() {
     <main className="console">
       <header>
         <div>
-          <h1>Incident queue</h1>
-          <p className="muted">
-            {incidents.length} incidents · filtered by {statusFilter.toLowerCase() || "all"}
-          </p>
+          <nav className="views">
+            <button
+              className={view === "incidents" ? "tab active" : "tab"}
+              onClick={() => setView("incidents")}
+            >
+              Incidents
+            </button>
+            <button
+              className={view === "customers" ? "tab active" : "tab"}
+              onClick={() => setView("customers")}
+            >
+              Customers
+            </button>
+          </nav>
+          <h1>{view === "incidents" ? "Incident queue" : "Customers and sites"}</h1>
+          {view === "incidents" && (
+            <p className="muted">
+              {incidents.length} incidents · filtered by {statusFilter.toLowerCase() || "all"}
+            </p>
+          )}
         </div>
         <div className="actions">
-          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-            <option value="Open">Open</option>
-            <option value="Acknowledged">Acknowledged</option>
-            <option value="Closed">Closed</option>
-            <option value="">All</option>
-          </select>
+          {view === "incidents" && (
+            <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+              <option value="Open">Open</option>
+              <option value="Acknowledged">Acknowledged</option>
+              <option value="Closed">Closed</option>
+              <option value="">All</option>
+            </select>
+          )}
           <button
             className="ghost"
             onClick={() => {
@@ -211,93 +234,97 @@ export function App() {
         </div>
       </header>
 
-      <section className="simulator">
-        <div>
-          <h2>Simulate panel telemetry</h2>
-          <p className="muted">
-            Fabricates one alarm event; it travels the same ingest → broker → processing path as real hardware.
-          </p>
-        </div>
-        <div className="actions">
-          <select value={panelId} onChange={(event) => setPanelId(event.target.value)}>
-            {panels.length === 0 && <option value="">No panels registered</option>}
-            {panels.map((panel) => (
-              <option key={panel.id} value={panel.id}>
-                {panel.serialNumber} · {panel.model}
-              </option>
-            ))}
-          </select>
-          <button disabled={simulating || !panelId} onClick={() => void handleSimulate()}>
-            {simulating ? "Triggering…" : "Trigger test alarm"}
-          </button>
-          <button className="ghost" onClick={() => setOnboarding((current) => !current)}>
-            {onboarding ? "Hide onboarding" : "Register panel"}
-          </button>
-        </div>
-      </section>
+      {view === "customers" && <Customers token={token} />}
 
-      {onboarding && token && (
-        <Onboarding
-          token={token}
-          onRegistered={(registered) => {
-            // Refresh the picker first so the new option exists, then select it for the demo trigger.
-            void reloadPanels(token).then(() => setPanelId(registered.id));
-          }}
-          onClose={() => {
-            setOnboarding(false);
-            void reloadPanels(token);
-          }}
-        />
-      )}
-
-      {error && <p className="error">{error}</p>}
-      {loading && <p className="muted">Loading…</p>}
-
-      <ul className="incidents">
-        {incidents.map((incident) => (
-          <li key={incident.id} className={`incident severity-${incident.severity.toLowerCase()}`}>
-            <button className="incident-row" onClick={() => void openTimeline(incident.id)}>
-              <div className="incident-main">
-                <span className="badge">{incident.severity}</span>
-                <strong>{incident.title}</strong>
-                <span className="muted">site {incident.siteId.slice(0, 8)}</span>
-              </div>
-              <div className="incident-meta">
-                <span>{new Date(incident.openedAt).toLocaleString()}</span>
-                <span className="status">{incident.status}</span>
-                <span className="chevron">{selectedId === incident.id ? "▾" : "▸"}</span>
-              </div>
-            </button>
-
-            {incident.status === "Open" && (
-              <div className="incident-actions">
-                <button
-                  disabled={busyId === incident.id}
-                  onClick={() => void handleAcknowledge(incident.id)}
-                >
-                  {busyId === incident.id ? "Acknowledging…" : "Acknowledge"}
-                </button>
-              </div>
-            )}
-
-            {selectedId === incident.id && (
-              <ol className="timeline">
-                {timeline.map((entry) => (
-                  <li key={`${entry.kind}-${entry.at}`}>
-                    <span className="timeline-time">
-                      {new Date(entry.at).toLocaleTimeString()}
-                    </span>
-                    <span className={`timeline-kind kind-${entry.kind}`}>{entry.kind}</span>
-                    <span>{entry.description}</span>
-                  </li>
+      {view === "incidents" && (
+        <>
+          <section className="simulator">
+            <div>
+              <h2>Simulate panel telemetry</h2>
+              <p className="muted">
+                Fabricates one alarm event; it travels the same ingest → broker → processing path as real hardware.
+              </p>
+            </div>
+            <div className="actions">
+              <select value={panelId} onChange={(event) => setPanelId(event.target.value)}>
+                {panels.length === 0 && <option value="">No panels registered</option>}
+                {panels.map((panel) => (
+                  <option key={panel.id} value={panel.id}>
+                    {panel.serialNumber} · {panel.model}
+                  </option>
                 ))}
-              </ol>
-            )}
-          </li>
-        ))}
-      </ul>
+              </select>
+              <button disabled={simulating || !panelId} onClick={() => void handleSimulate()}>
+                {simulating ? "Triggering…" : "Trigger test alarm"}
+              </button>
+              <button className="ghost" onClick={() => setOnboarding((current) => !current)}>
+                {onboarding ? "Hide onboarding" : "Register panel"}
+              </button>
+            </div>
+          </section>
 
-      {!loading && incidents.length === 0 && <p className="muted">Nothing here. Good news.</p>}
+          {onboarding && (
+            <Onboarding
+              token={token}
+              onRegistered={(registered) => {
+                // Refresh the picker first so the new option exists, then select it for the demo trigger.
+                void reloadPanels(token).then(() => setPanelId(registered.id));
+              }}
+              onClose={() => {
+                setOnboarding(false);
+                void reloadPanels(token);
+              }}
+            />
+          )}
+
+          {error && <p className="error">{error}</p>}
+          {loading && <p className="muted">Loading…</p>}
+
+          <ul className="incidents">
+            {incidents.map((incident) => (
+              <li key={incident.id} className={`incident severity-${incident.severity.toLowerCase()}`}>
+                <button className="incident-row" onClick={() => void openTimeline(incident.id)}>
+                  <div className="incident-main">
+                    <span className="badge">{incident.severity}</span>
+                    <strong>{incident.title}</strong>
+                    <span className="muted">site {incident.siteId.slice(0, 8)}</span>
+                  </div>
+                  <div className="incident-meta">
+                    <span>{new Date(incident.openedAt).toLocaleString()}</span>
+                    <span className="status">{incident.status}</span>
+                    <span className="chevron">{selectedId === incident.id ? "▾" : "▸"}</span>
+                  </div>
+                </button>
+
+                {incident.status === "Open" && (
+                  <div className="incident-actions">
+                    <button
+                      disabled={busyId === incident.id}
+                      onClick={() => void handleAcknowledge(incident.id)}
+                    >
+                      {busyId === incident.id ? "Acknowledging…" : "Acknowledge"}
+                    </button>
+                  </div>
+                )}
+
+                {selectedId === incident.id && (
+                  <ol className="timeline">
+                    {timeline.map((entry) => (
+                      <li key={`${entry.kind}-${entry.at}`}>
+                        <span className="timeline-time">{new Date(entry.at).toLocaleTimeString()}</span>
+                        <span className={`timeline-kind kind-${entry.kind}`}>{entry.kind}</span>
+                        <span>{entry.description}</span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </li>
+            ))}
+          </ul>
+
+          {!loading && incidents.length === 0 && <p className="muted">Nothing here. Good news.</p>}
+        </>
+      )}
     </main>
   );
 }

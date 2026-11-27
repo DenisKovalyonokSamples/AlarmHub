@@ -24,9 +24,9 @@ jobs:
     timeout-minutes: 30
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -47,12 +47,12 @@ jobs:
         run: |
           set -euo pipefail
           for port in 5080 5081 5082 5083; do
-            for attempt in $(seq 1 60); do
+            for attempt in $(seq 1 90); do
               if curl --silent --fail "http://localhost:${port}/health/live" > /dev/null; then
                 echo "port ${port} is live"
                 break
               fi
-              if [ "$attempt" -eq 60 ]; then
+              if [ "$attempt" -eq 90 ]; then
                 echo "port ${port} did not become healthy" >&2
                 exit 1
               fi
@@ -60,21 +60,24 @@ jobs:
             done
           done
 
-      - name: Start the console
+      # The console and the smoke run share one step: a dev server started in an earlier step can be
+      # reaped together with that step's process group.
+      - name: Run the console smoke
         working-directory: web/console
         run: |
-          npm run dev -- --host 127.0.0.1 &
-          for attempt in $(seq 1 30); do
+          npm run dev -- --host 0.0.0.0 &
+          for attempt in $(seq 1 60); do
             if curl --silent --fail http://localhost:5173/ > /dev/null; then
               echo "console is live"
               break
             fi
+            if [ "$attempt" -eq 60 ]; then
+              echo "the console did not start" >&2
+              exit 1
+            fi
             sleep 2
           done
-
-      - name: Run the smoke scenario
-        working-directory: web/console
-        run: node e2e/console.smoke.mjs
+          node e2e/console.smoke.mjs
 
       - name: Upload screenshots
         if: always()
@@ -86,7 +89,7 @@ jobs:
 
       - name: Service logs
         if: failure()
-        run: docker compose --profile app logs --no-color --tail 200
+        run: docker compose --profile app logs --no-color --tail 300
 
       - name: Shut down
         if: always()

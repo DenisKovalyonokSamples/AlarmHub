@@ -23,6 +23,12 @@ internal static class SitesEndpoints
             .ProducesValidationProblem()
             .RequireAuthorization("alarms.write");
 
+        group.MapGet("/", ListSitesAsync)
+            .WithName("ListSites")
+            .WithSummary("Lists sites, optionally limited to one customer")
+            .Produces<IReadOnlyCollection<SiteResponse>>()
+            .RequireAuthorization("alarms.read");
+
         group.MapGet("/{id:guid}", GetSiteAsync)
             .WithName("GetSite")
             .WithSummary("Returns a site with its panels")
@@ -71,6 +77,52 @@ internal static class SitesEndpoints
             site.TimeZoneId);
 
         return TypedResults.Created($"/api/sites/{site.Id}", response);
+    }
+
+    /// <summary>Lists sites, newest first, optionally filtered by customer.</summary>
+    /// <param name="dbContext">API database.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="customerId">Optional customer filter.</param>
+    /// <param name="take">Maximum number of rows (clamped).</param>
+    private static async Task<Ok<IReadOnlyCollection<SiteResponse>>> ListSitesAsync(
+        AlarmHubDbContext dbContext,
+        CancellationToken cancellationToken,
+        Guid? customerId = null,
+        int take = 50)
+    {
+        int limit = Math.Clamp(take, 1, 200);
+
+        IQueryable<Site> query = dbContext.Sites.AsNoTracking();
+
+        if (customerId is { } filter)
+        {
+            query = query.Where(site => site.CustomerId == filter);
+        }
+
+        // The address is a value object; formatting stays in memory so EF only reads columns.
+        var rows = await query
+            .OrderByDescending(site => site.Name)
+            .Take(limit)
+            .Select(site => new
+            {
+                site.Id,
+                site.CustomerId,
+                site.Name,
+                site.Address,
+                site.TimeZoneId
+            })
+            .ToListAsync(cancellationToken);
+
+        List<SiteResponse> sites = rows
+            .Select(row => new SiteResponse(
+                row.Id,
+                row.CustomerId,
+                row.Name,
+                $"{row.Address.Street}, {row.Address.PostalCode} {row.Address.City}, {row.Address.CountryCode}",
+                row.TimeZoneId))
+            .ToList();
+
+        return TypedResults.Ok<IReadOnlyCollection<SiteResponse>>(sites);
     }
 
     /// <summary>Returns a site with its panels.</summary>

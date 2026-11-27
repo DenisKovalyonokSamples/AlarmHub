@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http.Json;
 using AlarmHub.Api.Domain.Panels;
 
@@ -104,6 +104,33 @@ public sealed class ApiEndpointsTests(ApiFactory factory) : IClassFixture<ApiFac
         Assert.True(result!.IsValid);
     }
 
+    /// <summary>The console directory relies on the list endpoints filtering by owner.</summary>
+    [Fact]
+    public async Task ListingDirectory_ReturnsCreatedCustomerSiteAndPanel()
+    {
+        HttpClient client = factory.CreateClient();
+
+        CustomerPayload customer = await CreateCustomerAsync(client);
+        SitePayload site = await CreateSiteAsync(client, customer.Id);
+        PanelPayload panel = await CreatePanelAsync(client, site.Id);
+
+        IReadOnlyList<CustomerPayload>? customers = await client.GetFromJsonAsync<IReadOnlyList<CustomerPayload>>("/api/customers");
+
+        Assert.Contains(customers!, candidate => candidate.Id == customer.Id);
+
+        IReadOnlyList<SitePayload>? sites =
+            await client.GetFromJsonAsync<IReadOnlyList<SitePayload>>($"/api/sites?customerId={customer.Id}");
+
+        Assert.Single(sites!);
+        Assert.Equal(site.Id, sites![0].Id);
+
+        IReadOnlyList<PanelSummaryPayload>? panels =
+            await client.GetFromJsonAsync<IReadOnlyList<PanelSummaryPayload>>($"/api/panels?siteId={site.Id}");
+
+        Assert.Single(panels!);
+        Assert.Equal(panel.SerialNumber, panels![0].SerialNumber);
+    }
+
     private static async Task<CustomerPayload> CreateCustomerAsync(HttpClient client)
     {
         HttpResponseMessage response = await client.PostAsJsonAsync("/api/customers", new
@@ -160,6 +187,9 @@ public sealed class ApiEndpointsTests(ApiFactory factory) : IClassFixture<ApiFac
 
     /// <summary>Panel entry inside the site details response.</summary>
     private sealed record PanelDetails(Guid Id, string SerialNumber, string Model, string Status, DateTimeOffset? LastSeenAt);
+
+    /// <summary>Panel row returned by the list endpoint (no API key).</summary>
+    private sealed record PanelSummaryPayload(Guid Id, Guid SiteId, string SerialNumber, string Model, string Status);
 
     /// <summary>Panel endpoint response, including its sensors.</summary>
     private sealed record PanelWithSensorsPayload(Guid Id, Guid SiteId, string SerialNumber, string Model, string Status, DateTimeOffset? LastSeenAt, IReadOnlyList<SensorDetails> Sensors);

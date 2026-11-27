@@ -1,9 +1,12 @@
-// End-to-end smoke of the console: sign in, onboard a customer/site/panel, trigger a simulated
+﻿// End-to-end smoke of the console: sign in, onboard a customer/site/panel, trigger a simulated
 // alarm for the new panel, open the timeline and acknowledge it. Screenshots feed the README.
 import { chromium } from "playwright";
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+
+// The first run on a cold broker can be slow, so give every step a generous budget.
+page.setDefaultTimeout(60000);
 
 page.on("console", (message) => console.log(`[browser] ${message.type()}: ${message.text()}`));
 
@@ -31,7 +34,7 @@ await page.getByRole("button", { name: "Trigger test alarm" }).click();
 await page.waitForFunction(
   (expected) => document.querySelectorAll(".incident").length > expected,
   before,
-  { timeout: 25000 }
+  { timeout: 90000, polling: 1000 }
 );
 console.log(`incidents grow from ${before} to ${await page.locator(".incident").count()}`);
 
@@ -45,4 +48,15 @@ await page.getByRole("button", { name: "Acknowledge" }).first().click();
 await page.waitForTimeout(1500);
 await page.screenshot({ path: "../../docs/console-incidents.png" });
 
+// 4. Directory: customer -> site -> panel, the ownership view the support team uses.
+await page.getByRole("button", { name: "Customers" }).click();
+await page.waitForSelector(".directory-item", { timeout: 20000 });
+await page.locator(".directory-item").first().click();
+await page.waitForSelector(".directory-list.nested .directory-item", { timeout: 20000 });
+await page.locator(".directory-list.nested .directory-item").first().click();
+await page.waitForSelector(".directory-panel", { timeout: 20000 });
+console.log(`directory panels=${await page.locator(".directory-panel").count()}`);
+await page.screenshot({ path: "../../docs/console-directory.png" });
+
 await browser.close();
+

@@ -334,3 +334,79 @@ header {
   color: #7dd3fc;
   word-break: break-all;
 }
+
+.views {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.tab {
+  background: transparent;
+  border: 1px solid #1f2937;
+  color: #94a3b8;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tab.active {
+  background: #1e293b;
+  color: #e2e8f0;
+  border-color: #334155;
+}
+
+.directory {
+  display: grid;
+  gap: 12px;
+}
+
+.directory h2 {
+  font-size: 15px;
+  margin: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #94a3b8;
+}
+
+.directory-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.directory-list.nested {
+  margin: 8px 0 0 16px;
+  border-left: 1px solid #1f2937;
+  padding-left: 12px;
+}
+
+.directory-item {
+  width: 100%;
+  background: #111827;
+  border: 1px solid #1f2937;
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.directory-item.active {
+  border-color: #2563eb;
+}
+
+.directory-panel {
+  background: #0b1120;
+  border: 1px solid #1f2937;
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
