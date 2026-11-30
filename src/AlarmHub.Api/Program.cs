@@ -1,4 +1,5 @@
 using AlarmHub.Api.Endpoints;
+using AlarmHub.Api.Infrastructure.Panels;
 using AlarmHub.Api.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -38,6 +39,13 @@ builder.Services.AddDbContext<AlarmHubDbContext>(options =>
 
 // TimeProvider keeps domain code testable: tests inject a fake clock instead of sleeping.
 builder.Services.AddSingleton(TimeProvider.System);
+
+// A panel that stops calling is the failure nobody notices: the sweeper turns silence into an
+// Offline status that the console shows and the monitoring centre chases.
+builder.Services.Configure<PanelLivenessOptions>(
+    builder.Configuration.GetSection(PanelLivenessOptions.SectionName));
+builder.Services.AddScoped<PanelOfflineSweeper>();
+builder.Services.AddHostedService<PanelOfflineMonitor>();
 
 // Identity: the same code validates tokens from the local OpenIddict server or from Auth0.
 // Switching providers is a configuration change, not a code change.

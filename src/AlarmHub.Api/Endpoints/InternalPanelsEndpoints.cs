@@ -93,6 +93,7 @@ internal static class InternalPanelsEndpoints
     /// <param name="Id">Panel identifier.</param>
     /// <param name="SiteId">Owning site.</param>
     /// <param name="SerialNumber">Manufacturer serial number.</param>
+    /// <param name="ArmedState">Whether the panel currently watches its zones.</param>
     internal sealed record PanelDirectoryResponse(
         Guid Id,
         Guid SiteId,

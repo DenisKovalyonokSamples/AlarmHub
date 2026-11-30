@@ -62,6 +62,20 @@ public sealed class AlarmPanel
     }
 
     /// <summary>
+    /// Marks the panel as offline after it stopped sending heartbeats.
+    /// </summary>
+    /// <remarks>
+    /// The last seen moment is left untouched: it is the evidence of when the panel disappeared, and
+    /// the console shows it next to the offline badge.
+    /// </remarks>
+    /// <param name="now">Current UTC timestamp.</param>
+    public void MarkOffline(DateTimeOffset now)
+    {
+        Status = PanelStatus.Offline;
+        LastSeenAt ??= now;
+    }
+
+    /// <summary>
     /// Records a heartbeat from the device: the panel is reachable and this is the moment it was seen.
     /// </summary>
     /// <param name="now">Current UTC timestamp.</param>

@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Testcontainers.PostgreSql;
 
 namespace AlarmHub.IntegrationTests;
@@ -25,6 +26,9 @@ public sealed class ApiFactory : WebApplicationFactory<Customer>, IAsyncLifetime
         .WithUsername("alarm")
         .WithPassword("alarm")
         .Build();
+
+    /// <summary>Clock the tests can advance.</summary>
+    public MutableTimeProvider Clock { get; } = new();
 
     /// <inheritdoc />
     public async Task InitializeAsync()
@@ -48,6 +52,10 @@ public sealed class ApiFactory : WebApplicationFactory<Customer>, IAsyncLifetime
             // Tests bypass the token issuer but keep the same authorization policies in play.
             services.AddAuthentication(TestAuthHandler.SchemeName)
                 .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { });
+
+            // Time is controlled by the test: liveness and service levels depend on it.
+            services.RemoveAll<TimeProvider>();
+            services.AddSingleton<TimeProvider>(Clock);
         });
 
         builder.ConfigureAppConfiguration((_, configuration) =>

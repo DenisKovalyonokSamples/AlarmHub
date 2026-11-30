@@ -134,6 +134,11 @@ travels ingest → Service Bus → processing → notifications exactly like rea
 
 ![Panel zones](docs/console-zones.png)
 
+A panel that stops sending heartbeats is switched to **offline** after 15 minutes (configurable through
+`Panels:OfflineAfterMinutes`), because a site that looks protected while it is not is the worst failure
+for an alarm company. The sweep runs every minute in the API service and the console shows the result
+next to the panel.
+
 Arming decides what an alarm is: zone activity on an **armed** panel opens an incident, the same
 activity on a **disarmed** panel is stored with the raw telemetry but does not page anyone. Panels
 report the state through their own telemetry (`Armed` / `Disarmed` events) and an operator can change
