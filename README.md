@@ -1,4 +1,4 @@
-# AlarmHub
+﻿# AlarmHub
 
 [![CI](https://github.com/DenisKovalyonokSamples/AlarmHub/actions/workflows/ci.yml/badge.svg)](https://github.com/DenisKovalyonokSamples/AlarmHub/actions/workflows/ci.yml) [![Console E2E](https://github.com/DenisKovalyonokSamples/AlarmHub/actions/workflows/e2e.yml/badge.svg)](https://github.com/DenisKovalyonokSamples/AlarmHub/actions/workflows/e2e.yml)
 
@@ -44,12 +44,12 @@ Every service owns its database. Nothing is shared except the integration contra
 
 | Service | Responsibility | Database |
 |---|---|---|
-| `AlarmHub.Api` | Customers в†’ sites в†’ panels в†’ sensors, panel API keys, incident queries | `alarmhub_api` |
+| `AlarmHub.Api` | Customers РІвЂ вЂ™ sites РІвЂ вЂ™ panels РІвЂ вЂ™ sensors, panel API keys, incident queries | `alarmhub_api` |
 | `AlarmHub.Ingest` | Accepts device telemetry, verifies panel keys, stores raw events, publishes `DeviceEventReceivedV1` | `alarmhub_ingest` |
 | `AlarmHub.Processing` | Rules engine: turns events into incidents, publishes `IncidentOpenedV1` | `alarmhub_processing` |
 | `AlarmHub.Notifications` | Delivers incident alerts, records delivery history | `alarmhub_notifications` |
 | `AlarmHub.Identity` | OAuth 2.0 token endpoint (OpenIddict), scopes `alarms.read`, `alarms.write`, `devices.ingest` | `alarmhub_identity` |
-| `AlarmHub.Contracts` | Versioned integration events shared by all services | вЂ” |
+| `AlarmHub.Contracts` | Versioned integration events shared by all services | РІР‚вЂќ |
 
 ## How the reliability patterns fit together
 
@@ -60,7 +60,7 @@ Every service owns its database. Nothing is shared except the integration contra
 - **Dead-lettering.** Unknown panels and unreadable bodies are dead-lettered with a reason instead of
   being retried forever.
 - **Tracing.** The outbox row stores the W3C `traceparent`, the dispatcher resumes it before publishing
-  and consumers continue it, so one trace covers `ingest в†’ processing в†’ notifications`.
+  and consumers continue it, so one trace covers `ingest РІвЂ вЂ™ processing РІвЂ вЂ™ notifications`.
 - **Authorization.** Tokens are validated against the identity service (or Auth0 via `Auth:Authority`);
   endpoints require the narrowest scope they need.
 
@@ -123,9 +123,9 @@ Endpoints:
 dotnet test AlarmHub.slnx
 ```
 
-- **Unit** вЂ” alarm policy and domain invariants (36 assertions in total).
-- **Architecture** вЂ” contracts must not depend on infrastructure, domain must not reach into EF Core.
-- **Integration** вЂ” API and ingest booted against throwaway PostgreSQL containers; idempotency and
+- **Unit** РІР‚вЂќ alarm policy and domain invariants (36 assertions in total).
+- **Architecture** РІР‚вЂќ contracts must not depend on infrastructure, domain must not reach into EF Core.
+- **Integration** РІР‚вЂќ API and ingest booted against throwaway PostgreSQL containers; idempotency and
   HTTP contracts verified over real HTTP.
 
 ## Configuration
@@ -163,9 +163,11 @@ as a dry run. Connection strings come from environment secrets, never from repos
 ## Roadmap
 
 - React + TypeScript operations console (live incidents, incident timeline).
-- ✅ Authorization-code flow on the identity service (`/connect/authorize`, PKCE, refresh tokens) — customer portal UI still to build.
-- ✅ Production deployment applying migrations as a pipeline step (`dotnet ef database update`) — `scripts/db/migrate.ps1` + `migrate.yml`; development still applies them at startup.
+- вњ… Authorization-code flow on the identity service (`/connect/authorize`, PKCE, refresh tokens) вЂ” customer portal UI still to build.
+- вњ… Production deployment applying migrations as a pipeline step (`dotnet ef database update`) вЂ” `scripts/db/migrate.ps1` + `migrate.yml`; development still applies them at startup.
 - Azure deployment: Container Apps, Service Bus, Key Vault for signing certificates.
+
+
 
 
 

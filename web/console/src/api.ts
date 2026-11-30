@@ -273,3 +273,17 @@ export async function listNotifications(token: string, status?: string): Promise
 
   return (await response.json()) as Notification[];
 }
+
+/** Redelivers a failed notification; the API answers 409 when it was already sent. */
+export async function retryNotification(token: string, id: string): Promise<Notification> {
+  const response = await fetch(`${NOTIFICATIONS}/api/notifications/${id}/retry`, {
+    method: "POST",
+    headers: authHeaders(token)
+  });
+
+  if (!response.ok) {
+    throw new Error(`Retrying the notification failed with ${response.status}`);
+  }
+
+  return (await response.json()) as Notification;
+}

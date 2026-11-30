@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { listNotifications, type Notification } from "./api";
+import { useCallback, useEffect, useState } from "react";
+import { listNotifications, retryNotification, type Notification } from "./api";
 
 /**
  * Delivery history: what the customer was told and whether it left the building.
@@ -10,13 +10,34 @@ export function Notifications({ token }: { token: string }) {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [status, setStatus] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setNotifications(await listNotifications(token, status || undefined));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Loading notifications failed");
+    }
+  }, [token, status]);
 
   useEffect(() => {
-    listNotifications(token, status || undefined)
-      .then(setNotifications)
-      .catch((caught: unknown) =>
-        setError(caught instanceof Error ? caught.message : "Loading notifications failed"));
-  }, [token, status]);
+    void load();
+  }, [load]);
+
+  /** Support action: redeliver a failed notification. */
+  async function handleRetry(id: string) {
+    setBusyId(id);
+    setError(null);
+
+    try {
+      await retryNotification(token, id);
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Retry failed");
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   return (
     <section className="deliveries">
@@ -46,6 +67,15 @@ export function Notifications({ token }: { token: string }) {
                 {notification.sentAt ? new Date(notification.sentAt).toLocaleString() : "not sent yet"}
               </span>
               {notification.lastError && <span className="error">{notification.lastError}</span>}
+              {notification.status !== "Sent" && (
+                <button
+                  className="secondary small"
+                  disabled={busyId === notification.id}
+                  onClick={() => void handleRetry(notification.id)}
+                >
+                  {busyId === notification.id ? "Retrying…" : "Retry"}
+                </button>
+              )}
             </div>
           </li>
         ))}

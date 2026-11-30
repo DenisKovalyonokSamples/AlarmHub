@@ -105,6 +105,7 @@ export function App() {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Sign-in failed");
     }
+  }
 
   // Coming back from the identity host: exchange the code, then drop it from the address bar.
   useEffect(() => {
@@ -124,9 +125,10 @@ export function App() {
       }
     })();
 
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, []);
-  }
 
   /**
    * Opens the timeline of an incident.

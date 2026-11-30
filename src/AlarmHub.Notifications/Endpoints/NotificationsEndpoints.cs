@@ -1,5 +1,6 @@
 using AlarmHub.Notifications.Domain;
 using AlarmHub.Notifications.Infrastructure;
+using AlarmHub.Notifications.Notifications;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -27,6 +28,11 @@ internal static class NotificationsEndpoints
         group.MapGet("/", ListAsync)
             .WithName("ListNotifications")
             .RequireAuthorization("alarms.read");
+
+        // Support action: redeliver a notification whose provider call failed.
+        group.MapPost("/{id:guid}/retry", RetryAsync)
+            .WithName("RetryNotification")
+            .RequireAuthorization("alarms.write");
 
         return app;
     }
@@ -65,6 +71,75 @@ internal static class NotificationsEndpoints
 
         return TypedResults.Ok<IReadOnlyCollection<NotificationResponse>>(notifications);
     }
+
+    /// <summary>
+    /// Redelivers a notification through the configured provider.
+    /// </summary>
+    /// <remarks>
+    /// A delivery that already succeeded is rejected with 409: the endpoint exists for the failed
+    /// cases support sees, and a double send is worse than a manual follow-up.
+    /// </remarks>
+    private static async Task<Results<Ok<NotificationResponse>, NotFound, Conflict<string>, ProblemHttpResult>> RetryAsync(
+        Guid id,
+        NotificationsDbContext dbContext,
+        INotificationSender sender,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken)
+    {
+        NotificationRecord? notification = await dbContext.Notifications
+            .SingleOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
+
+        if (notification is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        try
+        {
+            notification.PrepareRetry();
+        }
+        catch (InvalidOperationException exception)
+        {
+            return TypedResults.Conflict(exception.Message);
+        }
+
+        try
+        {
+            await sender.SendAsync(
+                notification.Recipient,
+                notification.Subject,
+                $"Redelivery for incident {notification.IncidentId}.",
+                cancellationToken);
+
+            notification.MarkSent(timeProvider.GetUtcNow());
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            notification.RegisterFailure(exception.Message);
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+            return TypedResults.Problem(
+                "The provider rejected the message; the failure was recorded.",
+                statusCode: StatusCodes.Status502BadGateway);
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return TypedResults.Ok(Map(notification));
+    }
+
+    /// <summary>Projects a notification row to its API shape.</summary>
+    /// <param name="notification">Notification record.</param>
+    private static NotificationResponse Map(NotificationRecord notification) => new(
+        notification.Id,
+        notification.IncidentId,
+        notification.SiteId,
+        notification.Channel,
+        notification.Recipient,
+        notification.Subject,
+        notification.Status.ToString(),
+        notification.Attempts,
+        notification.SentAt,
+        notification.LastError);
 
     /// <summary>One delivery attempt as returned by the API.</summary>
     internal sealed record NotificationResponse(

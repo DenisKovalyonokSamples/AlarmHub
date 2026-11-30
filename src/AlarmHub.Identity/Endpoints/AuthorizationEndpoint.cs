@@ -148,6 +148,27 @@ internal static class AuthorizationEndpoint
         html.AppendLine(".error{margin-top:.75rem;color:#f87171;font-size:.85rem}.scopes{margin-top:1rem;font-size:.75rem;color:#94a3b8}");
         html.AppendLine("</style></head><body>");
         html.Append("<form method=\"post\" action=\"").Append(HtmlEncoder.Default.Encode(action)).AppendLine("\">");
+
+        // OpenIddict reads a POSTed authorization request from the form body, so the parameters are
+        // repeated as hidden fields; the query string on the action alone is not enough.
+        foreach ((string name, string? value) in new[]
+        {
+            ("client_id", request.ClientId),
+            ("response_type", request.ResponseType),
+            ("redirect_uri", request.RedirectUri),
+            ("scope", request.Scope),
+            ("state", request.State),
+            ("code_challenge", request.CodeChallenge),
+            ("code_challenge_method", request.CodeChallengeMethod)
+        })
+        {
+            if (!string.IsNullOrEmpty(value))
+            {
+                html.Append("<input type=\"hidden\" name=\"").Append(name).Append("\" value=\"")
+                    .Append(HtmlEncoder.Default.Encode(value)).AppendLine("\">");
+            }
+        }
+
         html.AppendLine("<h1>Sign in to AlarmHub</h1>");
         html.Append("<p class=\"sub\">").Append(HtmlEncoder.Default.Encode(clientName)).AppendLine(" is asking for access.</p>");
         html.AppendLine("<label for=\"username\">E-mail</label><input id=\"username\" name=\"username\" type=\"email\" required autofocus autocomplete=\"username\">");

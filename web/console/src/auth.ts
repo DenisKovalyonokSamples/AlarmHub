@@ -70,7 +70,29 @@ export async function startSignIn(returnTo = "/"): Promise<void> {
  * Returns the path the operator was heading to, or `null` when there was nothing to complete, so the
  * caller can tell "no callback" apart from "callback failed".
  */
-export async function completeSignIn(): Promise<string | null> {
+/**
+ * The exchange runs once per page load.
+ *
+ * React StrictMode mounts effects twice in development, and a remount would otherwise redeem the
+ * same authorization code again: the second attempt fails and the operator loses the session.
+ */
+let completing: Promise<string | null> | null = null;
+
+function finishSignInOnce(): Promise<string | null> {
+    completing ??= exchangeCode().catch((error: unknown) => {
+        completing = null;
+        throw error;
+    });
+
+    return completing;
+}
+
+/** Exchanges the authorization code; safe to call more than once per page load. */
+export function completeSignIn(): Promise<string | null> {
+    return finishSignInOnce();
+}
+
+async function exchangeCode(): Promise<string | null> {
   const params = new URLSearchParams(window.location.search);
   const code = params.get("code");
   const state = params.get("state");

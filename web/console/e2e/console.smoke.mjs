@@ -107,4 +107,19 @@ await page.waitForSelector(".delivery", { timeout: 20000 });
 console.log(`deliveries=${await page.locator(".delivery").count()}`);
 await page.screenshot({ path: "../../docs/console-notifications.png" });
 
+// 6. Retry is offered for failed deliveries only; when a failed row exists, redeliver it and check
+// that it turns into a sent one.
+const retry = page.getByRole("button", { name: "Retry" }).first();
+
+if ((await retry.count()) > 0) {
+  await page.screenshot({ path: "../../docs/console-notifications-retry.png" });
+  await retry.click();
+  await page.waitForFunction(
+    () => document.querySelectorAll(".badge.status-failed").length === 0,
+    undefined,
+    { timeout: 30000, polling: 500 }
+  );
+  console.log("retried a failed delivery");
+}
+
 await browser.close();

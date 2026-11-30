@@ -77,4 +77,19 @@ public sealed class NotificationRecord
         Status = NotificationStatus.Failed;
         LastError = error.Length > 2000 ? error[..2000] : error;
     }
+
+    /// <summary>
+    /// Puts a failed or pending notification back into the queue for a manual redelivery.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The notification was already delivered.</exception>
+    public void PrepareRetry()
+    {
+        if (Status == NotificationStatus.Sent)
+        {
+            throw new InvalidOperationException("The notification was already delivered.");
+        }
+
+        Status = NotificationStatus.Pending;
+        LastError = null;
+    }
 }
