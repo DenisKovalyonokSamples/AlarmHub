@@ -20,6 +20,8 @@ namespace AlarmHub.IntegrationTests;
 /// </remarks>
 public sealed class IngestFactory : WebApplicationFactory<DeviceEventRecord>, IAsyncLifetime
 {
+    private readonly AlwaysValidPanelDirectory _directory = new();
+
     private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:17-alpine")
         .WithDatabase("alarmhub_ingest")
         .WithUsername("alarm")
@@ -54,9 +56,12 @@ public sealed class IngestFactory : WebApplicationFactory<DeviceEventRecord>, IA
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IPanelDirectory>();
-            services.AddSingleton<IPanelDirectory, AlwaysValidPanelDirectory>();
+            services.AddSingleton<IPanelDirectory>(_directory);
         });
     }
+
+    /// <summary>Panels the ingest service reported as alive during the test.</summary>
+    public IReadOnlyList<Guid> Heartbeats => _directory.Heartbeats;
 
     /// <summary>Runs an action with a scoped DbContext, used by assertions.</summary>
     /// <param name="action">Work to perform.</param>
@@ -67,10 +72,19 @@ public sealed class IngestFactory : WebApplicationFactory<DeviceEventRecord>, IA
         await action(dbContext);
     }
 
-    /// <summary>Panel directory stub that accepts every credential.</summary>
+    /// <summary>Panel directory stub that accepts every credential and records heartbeats.</summary>
     private sealed class AlwaysValidPanelDirectory : IPanelDirectory
     {
+        /// <summary>Panels the ingest service reported as alive, in call order.</summary>
+        public List<Guid> Heartbeats { get; } = [];
+
         public Task<bool> VerifyPanelKeyAsync(Guid panelId, string apiKey, CancellationToken cancellationToken) =>
             Task.FromResult(true);
+
+        public Task MarkSeenAsync(Guid panelId, CancellationToken cancellationToken)
+        {
+            Heartbeats.Add(panelId);
+            return Task.CompletedTask;
+        }
     }
 }

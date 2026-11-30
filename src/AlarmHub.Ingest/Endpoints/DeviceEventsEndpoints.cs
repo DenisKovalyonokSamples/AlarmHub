@@ -78,6 +78,16 @@ internal static class DeviceEventsEndpoints
         {
             // Panels retry aggressively; a duplicate is a success, not an error.
             IngestLog.DuplicateIgnored(logger, request.EventId, request.PanelId);
+
+            try
+            {
+                await panelDirectory.MarkSeenAsync(request.PanelId, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                IngestLog.HeartbeatFailed(logger, request.PanelId, exception.Message);
+            }
+
             return TypedResults.Ok(new IngestResultResponse(request.EventId, "duplicate"));
         }
 
@@ -114,6 +124,16 @@ internal static class DeviceEventsEndpoints
         await dbContext.SaveChangesAsync(cancellationToken);
 
         IngestLog.EventAccepted(logger, request.EventId, request.Type, request.PanelId);
+
+        // The panel just proved it is alive; a failed heartbeat must not fail the accepted event.
+        try
+        {
+            await panelDirectory.MarkSeenAsync(request.PanelId, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            IngestLog.HeartbeatFailed(logger, request.PanelId, exception.Message);
+        }
 
         return TypedResults.Accepted($"/device-events/{request.EventId}", new IngestResultResponse(request.EventId, "accepted"));
     }

@@ -28,7 +28,38 @@ internal static class InternalPanelsEndpoints
         group.MapGet("/{panelId:guid}", GetPanelAsync)
             .WithName("GetPanelDirectoryEntry");
 
+        // Ingest reports every accepted telemetry event so the registry knows the panel is alive.
+        group.MapPost("/{panelId:guid}/heartbeat", RecordHeartbeatAsync)
+            .WithName("RecordPanelHeartbeat");
+
         return app;
+    }
+
+    /// <summary>
+    /// Marks the panel as online after an accepted telemetry event.
+    /// </summary>
+    /// <remarks>
+    /// Heartbeats are folded into the panel row instead of being stored as events: the console only
+    /// needs "last seen" and the connectivity state, and the raw telemetry already lives in ingest.
+    /// </remarks>
+    private static async Task<Results<NoContent, NotFound>> RecordHeartbeatAsync(
+        Guid panelId,
+        AlarmHubDbContext dbContext,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken)
+    {
+        AlarmPanel? panel = await dbContext.Panels
+            .SingleOrDefaultAsync(candidate => candidate.Id == panelId, cancellationToken);
+
+        if (panel is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        panel.MarkSeen(timeProvider.GetUtcNow());
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return TypedResults.NoContent();
     }
 
     /// <summary>

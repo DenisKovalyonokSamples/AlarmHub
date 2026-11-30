@@ -38,6 +38,7 @@ internal static class SimulatorEndpoints
     private static async Task<Accepted<SimulatedAlarmResponse>> SimulateAsync(
         SimulateAlarmRequest request,
         IngestDbContext dbContext,
+        IPanelDirectory panelDirectory,
         TimeProvider timeProvider,
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
@@ -77,6 +78,9 @@ internal static class SimulatorEndpoints
         dbContext.DeviceEvents.Add(record);
         dbContext.OutboxMessages.Add(outbox);
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Simulated telemetry proves liveness exactly like a real panel event.
+        await panelDirectory.MarkSeenAsync(request.PanelId, cancellationToken);
 
         IngestLog.EventSimulated(logger, type, request.PanelId, eventId);
 

@@ -17,4 +17,14 @@ public interface IPanelDirectory
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>True when the API confirms the credential.</returns>
     Task<bool> VerifyPanelKeyAsync(Guid panelId, string apiKey, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Tells the registry that the panel just sent telemetry.
+    /// </summary>
+    /// <param name="panelId">Panel that reported.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <remarks>
+    /// Best effort: a failed heartbeat must never turn an accepted event into an error for the device.
+    /// </remarks>
+    Task MarkSeenAsync(Guid panelId, CancellationToken cancellationToken);
 }

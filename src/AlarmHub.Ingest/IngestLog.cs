@@ -20,6 +20,14 @@ internal static partial class IngestLog
         Message = "Accepted event {EventId} ({EventType}) from panel {PanelId}")]
     public static partial void EventAccepted(ILogger logger, Guid eventId, DeviceEventType eventType, Guid panelId);
 
+    /// <summary>Heartbeat could not be recorded in the panel registry.</summary>
+    /// <param name="logger">Logger.</param>
+    /// <param name="panelId">Panel that reported.</param>
+    /// <param name="reason">Failure reason.</param>
+    [LoggerMessage(EventId = 1004, Level = LogLevel.Warning,
+        Message = "Heartbeat for panel {PanelId} was not recorded: {Reason}")]
+    public static partial void HeartbeatFailed(ILogger logger, Guid panelId, string reason);
+
     /// <summary>Duplicate event ignored because of the idempotency key.</summary>
     /// <param name="logger">Logger.</param>
     /// <param name="eventId">Event identifier.</param>

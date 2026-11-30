@@ -42,6 +42,16 @@ public sealed class AlarmPanel
 
     private readonly List<Sensors.Sensor> _sensors = [];
 
+    /// <summary>
+    /// Records a heartbeat from the device: the panel is reachable and this is the moment it was seen.
+    /// </summary>
+    /// <param name="now">Current UTC timestamp.</param>
+    public void MarkSeen(DateTimeOffset now)
+    {
+        Status = PanelStatus.Online;
+        LastSeenAt = now;
+    }
+
     /// <summary>Required by EF Core.</summary>
     private AlarmPanel()
     {

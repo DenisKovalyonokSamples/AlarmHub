@@ -69,7 +69,8 @@ internal static class CustomersEndpoints
 
         List<CustomerResponse> customers = await dbContext.Customers
             .AsNoTracking()
-            .OrderByDescending(customer => customer.Name)
+            // Newest first: support works the customer they just onboarded, and the demo does too.
+            .OrderByDescending(customer => customer.CreatedAt)
             .Take(limit)
             .Select(customer => new CustomerResponse(customer.Id, customer.Name, customer.Email, customer.IsActive))
             .ToListAsync(cancellationToken);

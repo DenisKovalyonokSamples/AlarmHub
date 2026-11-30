@@ -2,7 +2,9 @@ using AlarmHub.Ingest.Endpoints;
 using AlarmHub.Ingest.Infrastructure;
 using AlarmHub.Ingest.Messaging;
 using Azure.Messaging.ServiceBus;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
@@ -73,7 +75,17 @@ if (app.Environment.IsDevelopment())
     scope.ServiceProvider.GetRequiredService<IngestDbContext>().Database.Migrate();
 }
 
-app.UseExceptionHandler();
+// A malformed body (unknown enum value, wrong shape) is the caller's mistake, not a server fault:
+// report it as 400 so panels get a clear, retryable answer instead of a 500.
+app.UseExceptionHandler(new ExceptionHandlerOptions
+{
+    StatusCodeSelector = exception => exception switch
+    {
+        BadHttpRequestException badRequest => badRequest.StatusCode,
+        JsonException => StatusCodes.Status400BadRequest,
+        _ => StatusCodes.Status500InternalServerError
+    }
+});
 
 if (app.Environment.IsDevelopment())
 {

@@ -34,6 +34,19 @@ public sealed class HttpPanelDirectory(HttpClient httpClient) : IPanelDirectory
         return result?.IsValid ?? false;
     }
 
+    /// <inheritdoc />
+    public async Task MarkSeenAsync(Guid panelId, CancellationToken cancellationToken)
+    {
+        using HttpResponseMessage response = await httpClient
+            .PostAsync($"/internal/panels/{panelId}/heartbeat", content: null, cancellationToken);
+
+        // 404 means the panel is gone (decommissioned while a retry was in flight); nothing to record.
+        if (response.StatusCode != HttpStatusCode.NotFound)
+        {
+            response.EnsureSuccessStatusCode();
+        }
+    }
+
     /// <summary>Request body sent to the API.</summary>
     /// <param name="PanelId">Panel identifier.</param>
     /// <param name="ApiKey">Plaintext key presented by the device.</param>
