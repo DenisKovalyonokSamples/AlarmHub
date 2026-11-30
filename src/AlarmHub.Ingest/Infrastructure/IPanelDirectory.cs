@@ -1,3 +1,5 @@
+using AlarmHub.Contracts.Panels;
+
 namespace AlarmHub.Ingest.Infrastructure;
 
 /// <summary>
@@ -27,4 +29,16 @@ public interface IPanelDirectory
     /// Best effort: a failed heartbeat must never turn an accepted event into an error for the device.
     /// </remarks>
     Task MarkSeenAsync(Guid panelId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Forwards the arming state reported by the panel.
+    /// </summary>
+    /// <param name="panelId">Panel that reported.</param>
+    /// <param name="state">New arming state.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <remarks>
+    /// Best effort for the same reason as the heartbeat: the event is already stored, and a registry
+    /// hiccup must not turn into an error for the device.
+    /// </remarks>
+    Task ReportArmedStateAsync(Guid panelId, PanelArmedState state, CancellationToken cancellationToken);
 }

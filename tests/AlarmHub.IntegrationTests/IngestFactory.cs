@@ -1,3 +1,4 @@
+using AlarmHub.Contracts.Panels;
 using AlarmHub.Ingest.Domain;
 using AlarmHub.Ingest.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
@@ -63,6 +64,9 @@ public sealed class IngestFactory : WebApplicationFactory<DeviceEventRecord>, IA
     /// <summary>Panels the ingest service reported as alive during the test.</summary>
     public IReadOnlyList<Guid> Heartbeats => _directory.Heartbeats;
 
+    /// <summary>Arming states the ingest service forwarded during the test.</summary>
+    public IReadOnlyList<PanelArmedState> ReportedArmedStates => _directory.ArmedStates;
+
     /// <summary>Runs an action with a scoped DbContext, used by assertions.</summary>
     /// <param name="action">Work to perform.</param>
     public async Task WithDbContextAsync(Func<IngestDbContext, Task> action)
@@ -78,12 +82,20 @@ public sealed class IngestFactory : WebApplicationFactory<DeviceEventRecord>, IA
         /// <summary>Panels the ingest service reported as alive, in call order.</summary>
         public List<Guid> Heartbeats { get; } = [];
 
+        public List<PanelArmedState> ArmedStates { get; } = [];
+
         public Task<bool> VerifyPanelKeyAsync(Guid panelId, string apiKey, CancellationToken cancellationToken) =>
             Task.FromResult(true);
 
         public Task MarkSeenAsync(Guid panelId, CancellationToken cancellationToken)
         {
             Heartbeats.Add(panelId);
+            return Task.CompletedTask;
+        }
+
+        public Task ReportArmedStateAsync(Guid panelId, PanelArmedState state, CancellationToken cancellationToken)
+        {
+            ArmedStates.Add(state);
             return Task.CompletedTask;
         }
     }

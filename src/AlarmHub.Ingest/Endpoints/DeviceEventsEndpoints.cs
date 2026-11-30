@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using AlarmHub.Contracts.DeviceEvents;
+using AlarmHub.Contracts.Panels;
 using AlarmHub.Ingest.Domain;
 using AlarmHub.Ingest.Infrastructure;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -133,6 +134,24 @@ internal static class DeviceEventsEndpoints
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             IngestLog.HeartbeatFailed(logger, request.PanelId, exception.Message);
+        }
+
+        // Arm/disarm telemetry is state, not an incident: forward it so processing can tell a real
+        // alarm from zone activity in a disarmed house.
+        if (request.Type is DeviceEventType.Armed or DeviceEventType.Disarmed)
+        {
+            PanelArmedState state = request.Type == DeviceEventType.Armed
+                ? PanelArmedState.Armed
+                : PanelArmedState.Disarmed;
+
+            try
+            {
+                await panelDirectory.ReportArmedStateAsync(request.PanelId, state, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                IngestLog.HeartbeatFailed(logger, request.PanelId, exception.Message);
+            }
         }
 
         return TypedResults.Accepted($"/device-events/{request.EventId}", new IngestResultResponse(request.EventId, "accepted"));

@@ -99,16 +99,6 @@ public sealed partial class DeviceEventConsumer(
             return;
         }
 
-        RuleOutcome outcome = IncidentRuleEngine.Evaluate(deviceEvent);
-
-        if (!outcome.ShouldOpenIncident)
-        {
-            dbContext.ProcessedEvents.Add(ProcessedEvent.Create(deviceEvent.EventId, timeProvider.GetUtcNow()));
-            await dbContext.SaveChangesAsync(args.CancellationToken);
-            await args.CompleteMessageAsync(args.Message, args.CancellationToken);
-            return;
-        }
-
         PanelInfo? panel = await panelDirectory.FindAsync(deviceEvent.PanelId, args.CancellationToken);
 
         if (panel is null)
@@ -116,6 +106,16 @@ public sealed partial class DeviceEventConsumer(
             // Unknown panel: retrying will not help, so dead-letter it for investigation.
             ProcessingLog.UnknownPanel(logger, deviceEvent.PanelId, deviceEvent.EventId);
             await args.DeadLetterMessageAsync(args.Message, "unknown-panel", "Panel not found in the API directory", args.CancellationToken);
+            return;
+        }
+
+        RuleOutcome outcome = IncidentRuleEngine.Evaluate(deviceEvent, panel.ArmedState);
+
+        if (!outcome.ShouldOpenIncident)
+        {
+            dbContext.ProcessedEvents.Add(ProcessedEvent.Create(deviceEvent.EventId, timeProvider.GetUtcNow()));
+            await dbContext.SaveChangesAsync(args.CancellationToken);
+            await args.CompleteMessageAsync(args.Message, args.CancellationToken);
             return;
         }
 

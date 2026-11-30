@@ -134,6 +134,12 @@ travels ingest → Service Bus → processing → notifications exactly like rea
 
 ![Panel zones](docs/console-zones.png)
 
+Arming decides what an alarm is: zone activity on an **armed** panel opens an incident, the same
+activity on a **disarmed** panel is stored with the raw telemetry but does not page anyone. Panels
+report the state through their own telemetry (`Armed` / `Disarmed` events) and an operator can change
+it from the console; both paths write the same column.
+
+
 ```powershell
 cd web/console
 npm install

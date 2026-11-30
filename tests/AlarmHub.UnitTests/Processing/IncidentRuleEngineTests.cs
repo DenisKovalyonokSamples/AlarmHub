@@ -1,5 +1,6 @@
 using AlarmHub.Contracts.DeviceEvents;
 using AlarmHub.Contracts.Incidents;
+using AlarmHub.Contracts.Panels;
 using AlarmHub.Processing.Domain;
 
 namespace AlarmHub.UnitTests.Processing;
@@ -38,6 +39,40 @@ public sealed class IncidentRuleEngineTests
         Assert.True(outcome.ShouldOpenIncident);
         Assert.Equal(IncidentSeverity.Alarm, outcome.Severity);
         Assert.Equal("Alarm triggered", outcome.Title);
+    }
+
+    /// <summary>Zone activity in a disarmed house is not an alarm.</summary>
+    [Fact]
+    public void Evaluate_AlarmTriggered_WhileDisarmed_OpensNothing()
+    {
+        RuleOutcome outcome = IncidentRuleEngine.Evaluate(
+            CreateEvent(DeviceEventType.AlarmTriggered),
+            PanelArmedState.Disarmed);
+
+        Assert.False(outcome.ShouldOpenIncident);
+    }
+
+    /// <summary>An armed panel keeps the core promise: the alarm becomes an incident.</summary>
+    [Fact]
+    public void Evaluate_AlarmTriggered_WhileArmed_OpensIncident()
+    {
+        RuleOutcome outcome = IncidentRuleEngine.Evaluate(
+            CreateEvent(DeviceEventType.AlarmTriggered),
+            PanelArmedState.Armed);
+
+        Assert.True(outcome.ShouldOpenIncident);
+        Assert.Equal(IncidentSeverity.Alarm, outcome.Severity);
+    }
+
+    /// <summary>Tampering is an incident even when the panel is disarmed.</summary>
+    [Fact]
+    public void Evaluate_TamperWhileDisarmed_StillOpensIncident()
+    {
+        RuleOutcome outcome = IncidentRuleEngine.Evaluate(
+            CreateEvent(DeviceEventType.TamperDetected),
+            PanelArmedState.Disarmed);
+
+        Assert.True(outcome.ShouldOpenIncident);
     }
 
     /// <summary>The zone from the payload is included so the operator knows where to look.</summary>

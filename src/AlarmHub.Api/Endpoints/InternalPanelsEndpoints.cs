@@ -1,4 +1,5 @@
 using AlarmHub.Api.Domain.Panels;
+using AlarmHub.Contracts.Panels;
 using AlarmHub.Api.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
@@ -31,6 +32,11 @@ internal static class InternalPanelsEndpoints
         // Ingest reports every accepted telemetry event so the registry knows the panel is alive.
         group.MapPost("/{panelId:guid}/heartbeat", RecordHeartbeatAsync)
             .WithName("RecordPanelHeartbeat");
+
+        // Ingest forwards Arm/Disarm telemetry so processing can tell a real alarm from zone activity
+        // in a disarmed house.
+        group.MapPost("/{panelId:guid}/armed-state", RecordArmedStateAsync)
+            .WithName("RecordPanelArmedState");
 
         return app;
     }
@@ -76,7 +82,8 @@ internal static class InternalPanelsEndpoints
             .Select(candidate => new PanelDirectoryResponse(
                 candidate.Id,
                 candidate.SiteId,
-                candidate.SerialNumber))
+                candidate.SerialNumber,
+                candidate.ArmedState))
             .SingleOrDefaultAsync(cancellationToken);
 
         return panel is null ? TypedResults.NotFound() : TypedResults.Ok(panel);
@@ -86,7 +93,33 @@ internal static class InternalPanelsEndpoints
     /// <param name="Id">Panel identifier.</param>
     /// <param name="SiteId">Owning site.</param>
     /// <param name="SerialNumber">Manufacturer serial number.</param>
-    internal sealed record PanelDirectoryResponse(Guid Id, Guid SiteId, string SerialNumber);
+    internal sealed record PanelDirectoryResponse(
+        Guid Id,
+        Guid SiteId,
+        string SerialNumber,
+        PanelArmedState ArmedState);
+
+    /// <summary>Stores the arming state reported by the panel.</summary>
+    private static async Task<Results<NoContent, NotFound>> RecordArmedStateAsync(
+        Guid panelId,
+        RecordArmedStateRequest request,
+        AlarmHubDbContext dbContext,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken)
+    {
+        AlarmPanel? panel = await dbContext.Panels
+            .SingleOrDefaultAsync(candidate => candidate.Id == panelId, cancellationToken);
+
+        if (panel is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        panel.SetArmedState(request.ArmedState, timeProvider.GetUtcNow());
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return TypedResults.NoContent();
+    }
 
     /// <summary>
     /// Checks whether the presented key belongs to the panel. The ingest service calls this on every batch.
@@ -118,4 +151,8 @@ internal static class InternalPanelsEndpoints
     /// <summary>Verification result.</summary>
     /// <param name="IsValid">True when the key matches the stored hash.</param>
     internal sealed record VerifyPanelKeyResponse(bool IsValid);
+
+    /// <summary>Arming state reported by a panel.</summary>
+    /// <param name="ArmedState">New state.</param>
+    internal sealed record RecordArmedStateRequest(PanelArmedState ArmedState);
 }

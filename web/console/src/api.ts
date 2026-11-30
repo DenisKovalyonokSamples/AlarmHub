@@ -33,6 +33,7 @@ export type Panel = {
   serialNumber: string;
   model: string;
   status: string;
+  armedState: string;
 };
 
 function authHeaders(token: string): HeadersInit {
@@ -333,6 +334,8 @@ export type PanelDetails = {
   serialNumber: string;
   model: string;
   status: string;
+  armedState: string;
+  armedStateChangedAt: string | null;
   lastSeenAt: string | null;
   sensors: Sensor[];
 };
@@ -370,4 +373,27 @@ export async function addSensor(
   }
 
   return (await response.json()) as Sensor;
+}
+
+/** Arms the panel: zone activity becomes an alarm again. */
+export async function armPanel(token: string, panelId: string): Promise<Panel> {
+  return setArmedState(token, panelId, "arm");
+}
+
+/** Disarms the panel: zone activity is stored but does not page the monitoring centre. */
+export async function disarmPanel(token: string, panelId: string): Promise<Panel> {
+  return setArmedState(token, panelId, "disarm");
+}
+
+async function setArmedState(token: string, panelId: string, action: "arm" | "disarm"): Promise<Panel> {
+  const response = await fetch(`${CORE}/api/panels/${panelId}/${action}`, {
+    method: "POST",
+    headers: authHeaders(token)
+  });
+
+  if (!response.ok) {
+    throw new Error(`Changing the arming state failed with ${response.status}`);
+  }
+
+  return (await response.json()) as Panel;
 }

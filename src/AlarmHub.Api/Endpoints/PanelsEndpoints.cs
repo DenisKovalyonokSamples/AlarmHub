@@ -1,4 +1,5 @@
 using AlarmHub.Api.Domain.Panels;
+using AlarmHub.Contracts.Panels;
 using AlarmHub.Api.Domain.Sensors;
 using AlarmHub.Api.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -29,6 +30,22 @@ internal static class PanelsEndpoints
             .WithSummary("Adds a sensor zone to a panel")
             .Produces<SensorResponse>(StatusCodes.Status201Created)
             .ProducesValidationProblem()
+            .RequireAuthorization("alarms.write");
+
+        group.MapPost("/{panelId:guid}/arm", (Guid panelId, AlarmHubDbContext db, TimeProvider clock, CancellationToken ct) =>
+                SetArmedStateAsync(panelId, PanelArmedState.Armed, db, clock, ct))
+            .WithName("ArmPanel")
+            .WithSummary("Arms the panel")
+            .Produces<PanelSummaryResponse>()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .RequireAuthorization("alarms.write");
+
+        group.MapPost("/{panelId:guid}/disarm", (Guid panelId, AlarmHubDbContext db, TimeProvider clock, CancellationToken ct) =>
+                SetArmedStateAsync(panelId, PanelArmedState.Disarmed, db, clock, ct))
+            .WithName("DisarmPanel")
+            .WithSummary("Disarms the panel")
+            .Produces<PanelSummaryResponse>()
+            .ProducesProblem(StatusCodes.Status404NotFound)
             .RequireAuthorization("alarms.write");
 
         group.MapGet("/", ListPanelsAsync)
@@ -82,10 +99,45 @@ internal static class PanelsEndpoints
                 panel.SiteId,
                 panel.SerialNumber,
                 panel.Model,
-                panel.Status.ToString()))
+                panel.Status.ToString(),
+                panel.ArmedState.ToString()))
             .ToListAsync(cancellationToken);
 
         return TypedResults.Ok<IReadOnlyCollection<PanelSummaryResponse>>(panels);
+    }
+
+    /// <summary>
+    /// Arms or disarms a panel on behalf of the customer.
+    /// </summary>
+    /// <remarks>
+    /// The console uses this when a customer calls in; real panels report the same state through their
+    /// telemetry, and both paths land in the same column.
+    /// </remarks>
+    private static async Task<Results<Ok<PanelSummaryResponse>, NotFound>> SetArmedStateAsync(
+        Guid panelId,
+        PanelArmedState state,
+        AlarmHubDbContext dbContext,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken)
+    {
+        AlarmPanel? panel = await dbContext.Panels
+            .SingleOrDefaultAsync(candidate => candidate.Id == panelId, cancellationToken);
+
+        if (panel is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        panel.SetArmedState(state, timeProvider.GetUtcNow());
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return TypedResults.Ok(new PanelSummaryResponse(
+            panel.Id,
+            panel.SiteId,
+            panel.SerialNumber,
+            panel.Model,
+            panel.Status.ToString(),
+            panel.ArmedState.ToString()));
     }
 
     /// <summary>
@@ -239,6 +291,8 @@ internal static class PanelsEndpoints
             panel.SerialNumber,
             panel.Model,
             panel.Status.ToString(),
+            panel.ArmedState.ToString(),
+            panel.ArmedStateChangedAt,
             panel.LastSeenAt,
             panel.Sensors
                 .Select(sensor => new SensorResponse(
@@ -283,6 +337,8 @@ internal static class PanelsEndpoints
         string SerialNumber,
         string Model,
         string Status,
+        string ArmedState,
+        DateTimeOffset? ArmedStateChangedAt,
         DateTimeOffset? LastSeenAt,
         IReadOnlyCollection<SensorResponse> Sensors);
 
@@ -292,7 +348,8 @@ internal static class PanelsEndpoints
         Guid SiteId,
         string SerialNumber,
         string Model,
-        string Status);
+        string Status,
+        string ArmedState);
 
     /// <summary>Result of a simulated alarm.</summary>
     internal sealed record SimulatedAlarmResponse(Guid EventId, string Status);

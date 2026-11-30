@@ -633,3 +633,20 @@ button.small {
   background: #7f1d1d;
   color: #fca5a5;
 }
+
+.badge.armed-armed {
+  background: #064e3b;
+  color: #6ee7b7;
+}
+
+.badge.armed-disarmed {
+  background: #1e293b;
+  color: #cbd5e1;
+}
+
+.arming {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}

@@ -1,5 +1,6 @@
 using AlarmHub.Contracts.DeviceEvents;
 using AlarmHub.Contracts.Incidents;
+using AlarmHub.Contracts.Panels;
 
 namespace AlarmHub.Processing.Domain;
 
@@ -31,14 +32,21 @@ public static class IncidentRuleEngine
     /// Evaluates one device event.
     /// </summary>
     /// <param name="deviceEvent">Event received from the ingest service.</param>
+    /// <param name="armedState">
+    /// Arming state of the panel; a zone triggered in a disarmed house is not an alarm.
+    /// </param>
     /// <returns>The decision for this event.</returns>
-    public static RuleOutcome Evaluate(DeviceEventReceivedV1 deviceEvent)
+    public static RuleOutcome Evaluate(DeviceEventReceivedV1 deviceEvent, PanelArmedState armedState = PanelArmedState.Unknown)
     {
         ArgumentNullException.ThrowIfNull(deviceEvent);
 
         return deviceEvent.Type switch
         {
             // An alarm while armed is the product's core promise: it always becomes an incident.
+            // Zone activity on a disarmed panel is the customer walking around at home, so it is stored
+            // with the raw telemetry but does not page the monitoring centre.
+            DeviceEventType.AlarmTriggered when armedState == PanelArmedState.Disarmed => RuleOutcome.NoIncident,
+
             DeviceEventType.AlarmTriggered => new RuleOutcome(
                 true,
                 IncidentSeverity.Alarm,

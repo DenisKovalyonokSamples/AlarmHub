@@ -1,15 +1,17 @@
 using System.Net;
 using System.Net.Http.Json;
+using AlarmHub.Contracts.Panels;
 
 namespace AlarmHub.Processing.Infrastructure;
 
 /// <summary>
-/// Minimal view of a panel needed by processing: which site it protects.
+/// Minimal view of a panel needed by processing: which site it protects and whether it is armed.
 /// </summary>
 /// <param name="PanelId">Panel identifier.</param>
 /// <param name="SiteId">Site the panel is installed at.</param>
 /// <param name="SerialNumber">Manufacturer serial number.</param>
-public sealed record PanelInfo(Guid PanelId, Guid SiteId, string SerialNumber);
+/// <param name="ArmedState">Whether the panel watches its zones.</param>
+public sealed record PanelInfo(Guid PanelId, Guid SiteId, string SerialNumber, PanelArmedState ArmedState);
 
 /// <summary>
 /// Resolves panel metadata through the API's internal directory endpoint.
@@ -51,12 +53,22 @@ public sealed class HttpPanelDirectory(HttpClient httpClient) : IPanelDirectory
         PanelResponse? panel = await response.Content
             .ReadFromJsonAsync<PanelResponse>(cancellationToken);
 
-        return panel is null ? null : new PanelInfo(panel.Id, panel.SiteId, panel.SerialNumber);
+        if (panel is null)
+        {
+            return null;
+        }
+
+        PanelArmedState armedState = Enum.TryParse(panel.ArmedState, ignoreCase: true, out PanelArmedState parsed)
+            ? parsed
+            : PanelArmedState.Unknown;
+
+        return new PanelInfo(panel.Id, panel.SiteId, panel.SerialNumber, armedState);
     }
 
     /// <summary>Shape returned by the API internal endpoint.</summary>
     /// <param name="Id">Panel identifier.</param>
     /// <param name="SiteId">Owning site.</param>
     /// <param name="SerialNumber">Manufacturer serial number.</param>
-    private sealed record PanelResponse(Guid Id, Guid SiteId, string SerialNumber);
+    /// <param name="ArmedState">Arming state as serialised by the API (enum name).</param>
+    private sealed record PanelResponse(Guid Id, Guid SiteId, string SerialNumber, string ArmedState);
 }

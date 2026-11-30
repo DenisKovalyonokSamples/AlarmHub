@@ -1,3 +1,5 @@
+using AlarmHub.Contracts.Panels;
+
 namespace AlarmHub.Api.Domain.Panels;
 
 /// <summary>
@@ -34,6 +36,12 @@ public sealed class AlarmPanel
     /// <summary>Moment of the last accepted heartbeat, in UTC; null when the panel never called.</summary>
     public DateTimeOffset? LastSeenAt { get; private set; }
 
+    /// <summary>Whether the panel currently watches its zones.</summary>
+    public PanelArmedState ArmedState { get; private set; } = PanelArmedState.Unknown;
+
+    /// <summary>Moment the arming state last changed, in UTC.</summary>
+    public DateTimeOffset? ArmedStateChangedAt { get; private set; }
+
     /// <summary>Moment the panel was registered, in UTC.</summary>
     public DateTimeOffset CreatedAt { get; private set; }
 
@@ -41,6 +49,17 @@ public sealed class AlarmPanel
     public IReadOnlyCollection<Sensors.Sensor> Sensors => _sensors;
 
     private readonly List<Sensors.Sensor> _sensors = [];
+
+    /// <summary>
+    /// Records the arming state reported by the panel or set by an operator.
+    /// </summary>
+    /// <param name="state">New state.</param>
+    /// <param name="now">Current UTC timestamp.</param>
+    public void SetArmedState(PanelArmedState state, DateTimeOffset now)
+    {
+        ArmedState = state;
+        ArmedStateChangedAt = now;
+    }
 
     /// <summary>
     /// Records a heartbeat from the device: the panel is reachable and this is the moment it was seen.

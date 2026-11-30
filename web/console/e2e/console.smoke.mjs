@@ -116,6 +116,11 @@ await page.waitForFunction(
   { timeout: 30000, polling: 500 }
 );
 console.log(`zones=${await page.locator(".zone-list li").count()}`);
+
+// 7. Arming: the operator arms the panel, which is what turns zone activity into an alarm.
+await page.getByRole("button", { name: "Arm", exact: true }).click();
+await page.waitForSelector(".badge.armed-armed", { timeout: 20000 });
+console.log(`armed=${await page.locator(".badge.armed-armed").count()}`);
 await page.screenshot({ path: "../../docs/console-zones.png" });
 await page.screenshot({ path: "../../docs/console-directory.png" });
 

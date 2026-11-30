@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using AlarmHub.Contracts.Panels;
 
 namespace AlarmHub.Ingest.Infrastructure;
 
@@ -46,6 +47,24 @@ public sealed class HttpPanelDirectory(HttpClient httpClient) : IPanelDirectory
             response.EnsureSuccessStatusCode();
         }
     }
+
+    /// <inheritdoc />
+    public async Task ReportArmedStateAsync(Guid panelId, PanelArmedState state, CancellationToken cancellationToken)
+    {
+        using HttpResponseMessage response = await httpClient.PostAsJsonAsync(
+            $"/internal/panels/{panelId}/armed-state",
+            new ReportArmedStateRequest(state),
+            cancellationToken);
+
+        if (response.StatusCode != HttpStatusCode.NotFound)
+        {
+            response.EnsureSuccessStatusCode();
+        }
+    }
+
+    /// <summary>Body sent when the panel changes its arming state.</summary>
+    /// <param name="ArmedState">New state.</param>
+    private sealed record ReportArmedStateRequest(PanelArmedState ArmedState);
 
     /// <summary>Request body sent to the API.</summary>
     /// <param name="PanelId">Panel identifier.</param>

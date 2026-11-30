@@ -68,6 +68,12 @@ namespace AlarmHub.Api.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<int>("ArmedState")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("ArmedStateChangedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 

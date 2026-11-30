@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import {
   addSensor,
+  armPanel,
+  disarmPanel,
   getPanelDetails,
   listCustomers,
   listPanels,
@@ -31,6 +33,7 @@ export function Customers({ token }: { token: string }) {
   const [zoneType, setZoneType] = useState<string>(SENSOR_TYPES[0]);
   const [zoneName, setZoneName] = useState("Front door");
   const [busy, setBusy] = useState(false);
+  const [arming, setArming] = useState(false);
 
   useEffect(() => {
     listCustomers(token)
@@ -79,6 +82,34 @@ export function Customers({ token }: { token: string }) {
       setZoneNumber(String(details.sensors.length + 1));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Loading the panel failed");
+    }
+  }
+
+  /** Arms or disarms the open panel and refreshes the zones block. */
+  async function handleArmedState(armed: boolean) {
+    if (!expandedPanel) {
+      return;
+    }
+
+    setArming(true);
+    setError(null);
+
+    try {
+      const updated = armed
+        ? await armPanel(token, expandedPanel.id)
+        : await disarmPanel(token, expandedPanel.id);
+
+      setPanels((current) =>
+        current.map((candidate) =>
+          candidate.id === updated.id ? { ...candidate, armedState: updated.armedState } : candidate
+        )
+      );
+
+      setExpandedPanel(await getPanelDetails(token, expandedPanel.id));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Changing the arming state failed");
+    } finally {
+      setArming(false);
     }
   }
 
@@ -140,6 +171,13 @@ export function Customers({ token }: { token: string }) {
                             <button className="directory-panel" onClick={() => void togglePanel(panel)}>
                               <strong>{panel.serialNumber}</strong>
                               <span className="muted">{panel.model}</span>
+                              <span
+                                className={`badge armed-${
+                                  (expandedPanel?.id === panel.id ? expandedPanel.armedState : panel.armedState).toLowerCase()
+                                }`}
+                              >
+                                {expandedPanel?.id === panel.id ? expandedPanel.armedState : panel.armedState}
+                              </span>
                               {expandedPanel?.id === panel.id && (
                                 <span className="muted">
                                   {expandedPanel.sensors.length} zone
@@ -163,6 +201,24 @@ export function Customers({ token }: { token: string }) {
                                     <li className="muted">No zones wired yet.</li>
                                   )}
                                 </ul>
+
+                                <div className="arming">
+                                  <span className="muted">Arming state</span>
+                                  <button
+                                    className="secondary small"
+                                    disabled={arming || expandedPanel.armedState === "Armed"}
+                                    onClick={() => void handleArmedState(true)}
+                                  >
+                                    Arm
+                                  </button>
+                                  <button
+                                    className="secondary small"
+                                    disabled={arming || expandedPanel.armedState === "Disarmed"}
+                                    onClick={() => void handleArmedState(false)}
+                                  >
+                                    Disarm
+                                  </button>
+                                </div>
 
                                 <form className="zone-form" onSubmit={submitZone}>
                                   <label>
