@@ -10,7 +10,7 @@ import {
   type Panel,
   type TimelineEntry
 } from "./api";
-import { getToken, login, logout } from "./auth";
+import { completeSignIn, getToken, logout, startSignIn } from "./auth";
 import { Customers } from "./Customers";
 import { Notifications } from "./Notifications";
 import { Onboarding } from "./Onboarding";
@@ -28,8 +28,6 @@ export function App() {
 
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>("Open");
-  const [email, setEmail] = useState("operator@alarmhub.local");
-  const [password, setPassword] = useState("dev");
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -101,11 +99,33 @@ export function App() {
     setError(null);
 
     try {
-      await login(email, password);
+      // The identity host renders the form, so the password never passes through this application.
+      await startSignIn();
       setToken(getToken());
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Sign-in failed");
     }
+
+  // Coming back from the identity host: exchange the code, then drop it from the address bar.
+  useEffect(() => {
+    let cancelled = false;
+
+    void (async () => {
+      try {
+        const returnTo = await completeSignIn();
+
+        if (!cancelled && returnTo !== null) {
+          setToken(getToken());
+        }
+      } catch (caught) {
+        if (!cancelled) {
+          setError(caught instanceof Error ? caught.message : "Sign-in failed");
+        }
+      }
+    })();
+
+    return () => { cancelled = true; };
+  }, []);
   }
 
   /**
@@ -209,24 +229,14 @@ export function App() {
         <p className="muted">Sign in with the identity service to open the incident queue.</p>
 
         <form onSubmit={handleSignIn}>
-          <label>
-            Operator e-mail
-            <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
-          </label>
-          <label>
-            Password
-            <input
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              required
-            />
-          </label>
-          <button type="submit">Sign in</button>
+          <p className="muted">
+            You will be taken to the AlarmHub identity service. The password stays there — this
+            application only ever sees the authorization code that comes back.
+          </p>
+          <button type="submit">Continue to sign in</button>
         </form>
 
         {error && <p className="error">{error}</p>}
-        <p className="muted">Development credentials: any e-mail, password “dev”.</p>
       </main>
     );
   }

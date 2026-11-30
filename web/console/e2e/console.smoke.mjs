@@ -35,8 +35,21 @@ async function waitForKind(kind) {
 await page.goto("http://localhost:5173/", { waitUntil: "networkidle" });
 await page.screenshot({ path: "../../docs/console-signin.png" });
 
-await page.getByRole("button", { name: "Sign in" }).click();
-await page.waitForSelector(".simulator", { timeout: 15000 });
+// The console no longer collects the password: it sends the browser to the identity host, which
+// renders the form. Walking that redirect is part of the smoke, because it is the path every
+// operator takes and the one no unit test covers.
+await page.getByRole("button", { name: "Continue to sign in" }).click();
+await page.waitForURL(/\/connect\/authorize/, { timeout: 30000 });
+await page.screenshot({ path: "../../docs/console-identity-signin.png" });
+
+await page.locator("#username").fill("operator@alarmhub.test");
+await page.locator("#password").fill("dev");
+await page.getByRole("button", { name: "Continue" }).click();
+
+// Back on the console with a code in the URL; the app exchanges it and drops it from history.
+await page.waitForURL(/\/auth\/callback/, { timeout: 30000 });
+await page.waitForSelector(".simulator", { timeout: 30000 });
+console.log(`after sign-in url=${page.url()}`);
 
 // 1. Onboarding: create the customer, the site and a panel with a one-time API key.
 await page.getByRole("button", { name: "Register panel" }).click();
