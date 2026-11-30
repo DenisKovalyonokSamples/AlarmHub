@@ -33,6 +33,9 @@ param demoClientSecret string
 @description('Public origin of the console, used for the CORS allow list.')
 param consoleOrigin string = 'http://localhost:5173'
 
+@description('Address that receives alerts. Leave empty to skip the alert rules.')
+param alertEmail string = ''
+
 var postgresServerName = '${namePrefix}-pg'
 var serviceBusNamespaceName = '${namePrefix}-sb'
 // Both names must be globally unique, so a stable suffix of the resource group is appended; this keeps
@@ -257,6 +260,17 @@ module apps 'apps.bicep' = {
     deviceEventsSubscription
     incidentsSubscription
   ]
+}
+
+// Alerts are optional so a throwaway environment does not page anyone.
+module alerts 'alerts.bicep' = if (!empty(alertEmail)) {
+  name: 'alarmhub-alerts'
+  params: {
+    alertEmail: alertEmail
+    serviceBusId: serviceBus.id
+    postgresId: postgres.id
+    appIds: apps.outputs.appIds
+  }
 }
 
 output apiUrl string = apps.outputs.apiFqdn

@@ -105,6 +105,18 @@ await page.waitForSelector(".directory-list.nested .directory-item", { timeout: 
 await page.locator(".directory-list.nested .directory-item").first().click();
 await page.waitForSelector(".directory-panel", { timeout: 20000 });
 console.log(`directory panels=${await page.locator(".directory-panel").count()}`);
+
+// 6. Zones: open the panel, wire one zone and check it is listed.
+await page.locator(".directory-panel").first().click();
+await page.waitForSelector(".zone-form", { timeout: 20000 });
+await page.getByRole("button", { name: "Add zone" }).click();
+await page.waitForFunction(
+  () => document.querySelector(".zone-list")?.textContent?.toLowerCase().includes("front door"),
+  undefined,
+  { timeout: 30000, polling: 500 }
+);
+console.log(`zones=${await page.locator(".zone-list li").count()}`);
+await page.screenshot({ path: "../../docs/console-zones.png" });
 await page.screenshot({ path: "../../docs/console-directory.png" });
 
 // 5. Delivery history: the incident above must have produced at least one sent notification.

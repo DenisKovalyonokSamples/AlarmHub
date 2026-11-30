@@ -570,3 +570,66 @@ button.small {
   height: 100%;
   background: #2563eb;
 }
+
+.zones {
+  display: grid;
+  gap: 12px;
+  margin: 8px 0 0 16px;
+  padding: 12px 14px;
+  background: #0b1120;
+  border: 1px solid #1f2937;
+  border-radius: 10px;
+}
+
+.zone-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.zone-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.zone-form {
+  display: grid;
+  grid-template-columns: 80px 150px 1fr auto;
+  gap: 10px;
+  align-items: end;
+}
+
+.zone-form label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+.zone-form input,
+.zone-form select {
+  padding: 7px 8px;
+  border-radius: 8px;
+  border: 1px solid #334155;
+  background: #0f172a;
+  color: #e2e8f0;
+}
+
+.badge.status-online {
+  background: #064e3b;
+  color: #6ee7b7;
+}
+
+.badge.status-unknown {
+  background: #1e293b;
+  color: #94a3b8;
+}
+
+.badge.status-offline {
+  background: #7f1d1d;
+  color: #fca5a5;
+}

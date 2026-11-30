@@ -268,3 +268,11 @@ output identityFqdn string = identityApp.properties.configuration.ingress.fqdn
 output ingestFqdn string = ingestApp.properties.configuration.ingress.fqdn
 output processingFqdn string = processingApp.properties.configuration.ingress.fqdn
 output notificationsFqdn string = notificationsApp.properties.configuration.ingress.fqdn
+
+output appIds array = [
+  apiApp.id
+  identityApp.id
+  ingestApp.id
+  processingApp.id
+  notificationsApp.id
+]

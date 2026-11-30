@@ -1,4 +1,4 @@
-# AlarmHub on Azure Container Apps
+﻿# AlarmHub on Azure Container Apps
 
 Everything the platform needs, in two Bicep files:
 
@@ -10,7 +10,7 @@ Everything the platform needs, in two Bicep files:
 | Service Bus (Standard) | topics `device-events` (subscription `processing`) and `incidents` (subscription `notifications`), dead-lettering on expiry |
 | Key Vault (RBAC) | connection strings and the demo client secret; the apps read them with a managed identity |
 | User-assigned managed identity | pulls images (`AcrPull`) and reads secrets (`Key Vault Secrets User`) |
-| Five container apps | api, identity, ingest, processing, notifications — all on port 8080 |
+| Five container apps | api, identity, ingest, processing, notifications вЂ” all on port 8080 |
 
 `main.bicep` owns the platform, `apps.bicep` owns the services. Keeping the services separate means a
 new service is a small, reviewable addition rather than a diff in a 400-line template.
@@ -67,17 +67,19 @@ services no longer migrate on startup.
 
 | Name | Default | Notes |
 |---|---|---|
-| `namePrefix` | `alarmhub` | resource name prefix, 5–20 characters |
+| `namePrefix` | `alarmhub` | resource name prefix, 5вЂ“20 characters |
 | `location` | resource group location | |
 | `imageTag` | `latest` | tag the pipeline pushes |
 | `postgresAdminLogin` | `alarmadmin` | |
-| `postgresAdminPassword` | — | secure, at least 8 characters |
-| `demoClientSecret` | — | secure, used by the machine-to-machine OAuth client |
-| `consoleOrigin` | `http://localhost:5173` | origin allowed by the services' CORS policy |
+| `postgresAdminPassword` | вЂ” | secure, at least 8 characters |
+| `demoClientSecret` | вЂ” | secure, used by the machine-to-machine OAuth client |
+| consoleOrigin | `http://localhost:5173` | origin allowed by the services' CORS policy |
+| lertEmail | empty | when set, lerts.bicep creates the action group and four metric alerts |
 
 ## Costs
 
 With the defaults (B1ms PostgreSQL, Basic registry, Standard Service Bus, five small container apps
-scaled to one replica) the environment runs at roughly €55–70 per month in West Europe. Scale to zero
+scaled to one replica) the environment runs at roughly в‚¬55вЂ“70 per month in West Europe. Scale to zero
 is not used on purpose: the consumers must keep reading the broker, and cold starts would delay alarm
 processing.
+

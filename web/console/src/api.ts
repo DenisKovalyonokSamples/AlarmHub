@@ -317,3 +317,57 @@ export async function getIncidentMetrics(token: string): Promise<IncidentMetrics
 
   return (await response.json()) as IncidentMetrics;
 }
+
+export type Sensor = {
+  id: string;
+  panelId: string;
+  zoneNumber: number;
+  type: string;
+  name: string;
+  isActive: boolean;
+};
+
+export type PanelDetails = {
+  id: string;
+  siteId: string;
+  serialNumber: string;
+  model: string;
+  status: string;
+  lastSeenAt: string | null;
+  sensors: Sensor[];
+};
+
+/** Sensor kinds the API accepts; mirrors AlarmHub.Api.Domain.Sensors.SensorType. */
+export const SENSOR_TYPES = ["Contact", "Motion", "GlassBreak", "Smoke", "WaterLeak", "Panic"] as const;
+
+/** Loads one panel with the zones wired to it. */
+export async function getPanelDetails(token: string, panelId: string): Promise<PanelDetails> {
+  const response = await fetch(`${CORE}/api/panels/${panelId}`, { headers: authHeaders(token) });
+
+  if (!response.ok) {
+    throw new Error(`Loading the panel failed with ${response.status}`);
+  }
+
+  return (await response.json()) as PanelDetails;
+}
+
+/** Adds a zone to a panel; the API rejects a zone number that is already used. */
+export async function addSensor(
+  token: string,
+  panelId: string,
+  zoneNumber: number,
+  type: string,
+  name: string
+): Promise<Sensor> {
+  const response = await fetch(`${CORE}/api/panels/${panelId}/sensors`, {
+    method: "POST",
+    headers: { ...authHeaders(token), "Content-Type": "application/json" },
+    body: JSON.stringify({ zoneNumber, type, name })
+  });
+
+  if (!response.ok) {
+    throw new Error(`Adding the zone failed with ${response.status}`);
+  }
+
+  return (await response.json()) as Sensor;
+}

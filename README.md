@@ -1,4 +1,4 @@
-﻿# AlarmHub
+# AlarmHub
 
 [![CI](https://github.com/DenisKovalyonokSamples/AlarmHub/actions/workflows/ci.yml/badge.svg)](https://github.com/DenisKovalyonokSamples/AlarmHub/actions/workflows/ci.yml) [![Console E2E](https://github.com/DenisKovalyonokSamples/AlarmHub/actions/workflows/e2e.yml/badge.svg)](https://github.com/DenisKovalyonokSamples/AlarmHub/actions/workflows/e2e.yml)
 
@@ -44,12 +44,12 @@ Every service owns its database. Nothing is shared except the integration contra
 
 | Service | Responsibility | Database |
 |---|---|---|
-| `AlarmHub.Api` | Customers РІвЂ вЂ™ sites РІвЂ вЂ™ panels РІвЂ вЂ™ sensors, panel API keys, incident queries | `alarmhub_api` |
+| `AlarmHub.Api` | Customers → sites → panels → sensors, panel API keys, incident queries | `alarmhub_api` |
 | `AlarmHub.Ingest` | Accepts device telemetry, verifies panel keys, stores raw events, publishes `DeviceEventReceivedV1` | `alarmhub_ingest` |
 | `AlarmHub.Processing` | Rules engine: turns events into incidents, publishes `IncidentOpenedV1` | `alarmhub_processing` |
 | `AlarmHub.Notifications` | Delivers incident alerts, records delivery history | `alarmhub_notifications` |
 | `AlarmHub.Identity` | OAuth 2.0 token endpoint (OpenIddict), scopes `alarms.read`, `alarms.write`, `devices.ingest` | `alarmhub_identity` |
-| `AlarmHub.Contracts` | Versioned integration events shared by all services | РІР‚вЂќ |
+| `AlarmHub.Contracts` | Versioned integration events shared by all services | — |
 
 ## How the reliability patterns fit together
 
@@ -60,7 +60,7 @@ Every service owns its database. Nothing is shared except the integration contra
 - **Dead-lettering.** Unknown panels and unreadable bodies are dead-lettered with a reason instead of
   being retried forever.
 - **Tracing.** The outbox row stores the W3C `traceparent`, the dispatcher resumes it before publishing
-  and consumers continue it, so one trace covers `ingest РІвЂ вЂ™ processing РІвЂ вЂ™ notifications`.
+  and consumers continue it, so one trace covers `ingest → processing → notifications`.
 - **Authorization.** Tokens are validated against the identity service (or Auth0 via `Auth:Authority`);
   endpoints require the narrowest scope they need.
 
@@ -117,15 +117,42 @@ Endpoints:
 | `POST /connect/token` (identity) | client credentials | Access tokens |
 | `/health/live`, `/health/ready` | anonymous | Probes |
 
+## Operations console
+
+`web/console` is a React 19 + TypeScript (Vite) single page app for the operations team and for
+installers. It signs in through the identity host (authorization code + PKCE) and never sees a password.
+
+| View | What it does |
+|---|---|
+| Incidents | live queue with status filter, device-event timeline, acknowledge and close |
+| Overview | queue size, reaction times, 30-minute breaches and a per-severity breakdown |
+| Customers | customer → site → panel → zones, with an inline form to wire a new zone |
+| Notifications | delivery history with the provider error and a retry for failed messages |
+
+The panel view also drives the demo: pick a registered panel, press **Trigger test alarm** and the event
+travels ingest → Service Bus → processing → notifications exactly like real hardware.
+
+![Panel zones](docs/console-zones.png)
+
+```powershell
+cd web/console
+npm install
+npm run dev            # http://localhost:5173
+```
+
+`web/console/e2e/console.smoke.mjs` drives the whole story with Playwright (sign-in, onboarding,
+simulated alarm, acknowledge, close, overview, directory, zones, deliveries, retry) and runs in the
+Console E2E workflow on every push that touches the platform.
+
 ## Tests
 
 ```bash
 dotnet test AlarmHub.slnx
 ```
 
-- **Unit** РІР‚вЂќ alarm policy and domain invariants (36 assertions in total).
-- **Architecture** РІР‚вЂќ contracts must not depend on infrastructure, domain must not reach into EF Core.
-- **Integration** РІР‚вЂќ API and ingest booted against throwaway PostgreSQL containers; idempotency and
+- **Unit** — alarm policy and domain invariants (36 assertions in total).
+- **Architecture** — contracts must not depend on infrastructure, domain must not reach into EF Core.
+- **Integration** — API and ingest booted against throwaway PostgreSQL containers; idempotency and
   HTTP contracts verified over real HTTP.
 
 
@@ -174,20 +201,8 @@ as a dry run. Connection strings come from environment secrets, never from repos
 
 ## Roadmap
 
-- React + TypeScript operations console (live incidents, incident timeline).
-- вњ… Authorization-code flow on the identity service (`/connect/authorize`, PKCE, refresh tokens) вЂ” customer portal UI still to build.
-- вњ… Production deployment applying migrations as a pipeline step (`dotnet ef database update`) вЂ” `scripts/db/migrate.ps1` + `migrate.yml`; development still applies them at startup.
-- Azure deployment: Container Apps, Service Bus, Key Vault for signing certificates.
-
-
-
-
-
-
-
-
-
-
-
-
-
+- ✅ React + TypeScript operations console: live queue, timeline, overview, directory, zones, deliveries.
+- ✅ Authorization-code flow with PKCE on the identity service; a customer portal UI is still to build.
+- ✅ Production deployment applying migrations as a pipeline step (`scripts/db/migrate.ps1` + `migrate.yml`).
+- ✅ Azure deployment: Container Apps, Service Bus, Key Vault and metric alerts (`deploy/azure`).
+- Next: customer self-service portal (arm/disarm, zone naming), per-tenant branding, and an SLA report export.
