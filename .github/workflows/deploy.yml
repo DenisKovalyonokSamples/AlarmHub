@@ -1,0 +1,145 @@
+﻿name: Deploy to Azure
+
+# Manual deployment: builds the five images, pushes them to the registry created by the template,
+# applies the infrastructure and then runs the EF migrations from the runner.
+#
+# Required repository secrets (OIDC federation, no stored password):
+#   AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID
+# Required repository variables:
+#   POSTGRES_ADMIN_PASSWORD, DEMO_CLIENT_SECRET
+# Required repository variables:
+#   AZURE_RESOURCE_GROUP, AZURE_LOCATION
+on:
+  workflow_dispatch:
+    inputs:
+      imageTag:
+        description: Image tag to deploy (defaults to the commit SHA)
+        required: false
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  SERVICES: api identity ingest processing notifications
+
+jobs:
+  deploy:
+    name: Provision and deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Sign in to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Resolve deployment inputs
+        id: inputs
+        run: |
+          set -euo pipefail
+          tag="${{ inputs.imageTag }}"
+          if [ -z "$tag" ]; then tag="${GITHUB_SHA::12}"; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "group=${{ vars.AZURE_RESOURCE_GROUP }}" >> "$GITHUB_OUTPUT"
+          echo "location=${{ vars.AZURE_LOCATION }}" >> "$GITHUB_OUTPUT"
+
+      # The registry is created by the template, so the first run provisions the platform and the
+      # second deployment sends the images to it. Both runs are idempotent.
+      - name: Provision the platform
+        run: |
+          set -euo pipefail
+          az deployment group create \
+            --resource-group "${{ steps.inputs.outputs.group }}" \
+            --template-file deploy/azure/main.bicep \
+            --parameters namePrefix=alarmhub \
+                         location="${{ steps.inputs.outputs.location }}" \
+                         imageTag="${{ steps.inputs.outputs.tag }}" \
+                         postgresAdminPassword="${{ secrets.POSTGRES_ADMIN_PASSWORD }}" \
+                         demoClientSecret="${{ secrets.DEMO_CLIENT_SECRET }}" \
+            --query properties.outputs --output json > outputs.json
+          cat outputs.json
+
+      - name: Push the service images
+        run: |
+          set -euo pipefail
+          registry=$(jq -r .registryLoginServer.value outputs.json)
+          az acr login --name "${registry%%.*}"
+          for service in $SERVICES; do
+            project="AlarmHub.$(echo "${service:0:1}" | tr '[:lower:]' '[:upper:]')${service:1}"
+            docker build -f "src/$project/Dockerfile" -t "$registry/alarmhub-$service:${{ steps.inputs.outputs.tag }}" .
+            docker push "$registry/alarmhub-$service:${{ steps.inputs.outputs.tag }}"
+          done
+
+      - name: Roll the apps onto the new tag
+        run: |
+          set -euo pipefail
+          az deployment group create \
+            --resource-group "${{ steps.inputs.outputs.group }}" \
+            --template-file deploy/azure/main.bicep \
+            --parameters namePrefix=alarmhub \
+                         location="${{ steps.inputs.outputs.location }}" \
+                         imageTag="${{ steps.inputs.outputs.tag }}" \
+                         postgresAdminPassword="${{ secrets.POSTGRES_ADMIN_PASSWORD }}" \
+                         demoClientSecret="${{ secrets.DEMO_CLIENT_SECRET }}"
+
+      # A flexible server only accepts Azure traffic, so the runner is allow-listed for the duration of
+      # the migration step and removed immediately afterwards.
+      - name: Open the database firewall for this runner
+        id: firewall
+        run: |
+          set -euo pipefail
+          server=$(jq -r .postgresHost.value outputs.json | cut -d. -f1)
+          runner_ip=$(curl --silent https://api.ipify.org)
+          az postgres flexible-server firewall-rule create \
+            --resource-group "${{ steps.inputs.outputs.group }}" \
+            --name "$server" --rule-name github-runner \
+            --start-ip-address "$runner_ip" --end-ip-address "$runner_ip" > /dev/null
+          echo "server=$server" >> "$GITHUB_OUTPUT"
+          echo "rule=github-runner" >> "$GITHUB_OUTPUT"
+
+      - name: Apply the migrations
+        env:
+          POSTGRES_ADMIN_LOGIN: alarmadmin
+          POSTGRES_ADMIN_PASSWORD: ${{ secrets.POSTGRES_ADMIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          host=$(jq -r .postgresHost.value outputs.json)
+          dotnet tool install --global dotnet-ef
+          export PATH="$PATH:$HOME/.dotnet/tools"
+          for pair in "AlarmHub.Api:alarmhub_api" "AlarmHub.Ingest:alarmhub_ingest" "AlarmHub.Processing:alarmhub_processing" "AlarmHub.Notifications:alarmhub_notifications" "AlarmHub.Identity:alarmhub_identity"; do
+            project="${pair%%:*}"; database="${pair##*:}"
+            echo "Migrating $database"
+            ConnectionStrings__AlarmHub="Host=$host;Database=$database;Username=$POSTGRES_ADMIN_LOGIN;Password=$POSTGRES_ADMIN_PASSWORD;Ssl Mode=Require" \
+            ConnectionStrings__Ingest="Host=$host;Database=$database;Username=$POSTGRES_ADMIN_LOGIN;Password=$POSTGRES_ADMIN_PASSWORD;Ssl Mode=Require" \
+            ConnectionStrings__Processing="Host=$host;Database=$database;Username=$POSTGRES_ADMIN_LOGIN;Password=$POSTGRES_ADMIN_PASSWORD;Ssl Mode=Require" \
+            ConnectionStrings__Notifications="Host=$host;Database=$database;Username=$POSTGRES_ADMIN_LOGIN;Password=$POSTGRES_ADMIN_PASSWORD;Ssl Mode=Require" \
+            ConnectionStrings__Identity="Host=$host;Database=$database;Username=$POSTGRES_ADMIN_LOGIN;Password=$POSTGRES_ADMIN_PASSWORD;Ssl Mode=Require" \
+              dotnet ef database update --project "src/$project" --startup-project "src/$project"
+          done
+
+      - name: Close the database firewall for this runner
+        if: always()
+        run: |
+          az postgres flexible-server firewall-rule delete \
+            --resource-group "${{ steps.inputs.outputs.group }}" \
+            --name "${{ steps.firewall.outputs.server }}" \
+            --rule-name "${{ steps.firewall.outputs.rule }}" --yes > /dev/null || true
+
+      - name: Report the endpoints
+        if: always()
+        run: cat outputs.json
+

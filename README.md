@@ -128,6 +128,18 @@ dotnet test AlarmHub.slnx
 - **Integration** РІР‚вЂќ API and ingest booted against throwaway PostgreSQL containers; idempotency and
   HTTP contracts verified over real HTTP.
 
+
+## Deploy to Azure
+
+`deploy/azure` contains the Bicep templates for the whole platform on Azure Container Apps: registry,
+PostgreSQL flexible server (one database per service), Service Bus topics with dead-lettering, Key Vault
+for every connection string, and a shared managed identity that pulls images and reads secrets. The
+services read their configuration through `secretRef`, so no connection string appears in the
+deployment history.
+
+[docs: deploy/azure/README.md](deploy/azure/README.md) covers the parameters, the manual
+`.github/workflows/deploy.yml` run (images, infrastructure, migrations) and the hardening that a
+production landing zone would add on top.
 ## Configuration
 
 | Key | Purpose |
@@ -166,6 +178,7 @@ as a dry run. Connection strings come from environment secrets, never from repos
 - вњ… Authorization-code flow on the identity service (`/connect/authorize`, PKCE, refresh tokens) вЂ” customer portal UI still to build.
 - вњ… Production deployment applying migrations as a pipeline step (`dotnet ef database update`) вЂ” `scripts/db/migrate.ps1` + `migrate.yml`; development still applies them at startup.
 - Azure deployment: Container Apps, Service Bus, Key Vault for signing certificates.
+
 
 
 
