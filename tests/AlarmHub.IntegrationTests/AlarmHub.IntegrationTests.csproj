@@ -28,6 +28,7 @@
     <!-- Aliased: every host defines its own `Program`, so the identity host is addressed explicitly. -->
     <ProjectReference Include="..\..\src\AlarmHub.Identity\AlarmHub.Identity.csproj" Aliases="AlarmHubIdentity" />
     <ProjectReference Include="..\..\src\AlarmHub.Notifications\AlarmHub.Notifications.csproj" />
+    <ProjectReference Include="..\..\src\AlarmHub.Processing\AlarmHub.Processing.csproj" />
   </ItemGroup>
 
 </Project>

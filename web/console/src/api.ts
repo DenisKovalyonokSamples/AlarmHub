@@ -287,3 +287,33 @@ export async function retryNotification(token: string, id: string): Promise<Noti
 
   return (await response.json()) as Notification;
 }
+
+export type SeverityCount = {
+  severity: string;
+  count: number;
+};
+
+export type IncidentMetrics = {
+  total: number;
+  open: number;
+  acknowledged: number;
+  closed: number;
+  breachedOpen: number;
+  averageAcknowledgeMinutes: number | null;
+  averageCloseMinutes: number | null;
+  oldestOpenMinutes: number | null;
+  bySeverity: SeverityCount[];
+};
+
+/** Service levels for the operations overview. */
+export async function getIncidentMetrics(token: string): Promise<IncidentMetrics> {
+  const response = await fetch(`${PROCESSING}/api/incidents/metrics`, {
+    headers: authHeaders(token)
+  });
+
+  if (!response.ok) {
+    throw new Error(`Loading the metrics failed with ${response.status}`);
+  }
+
+  return (await response.json()) as IncidentMetrics;
+}

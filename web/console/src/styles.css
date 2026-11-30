@@ -499,3 +499,74 @@ button.small {
   padding: 4px 10px;
   font-size: 11px;
 }
+
+.overview {
+  display: grid;
+  gap: 18px;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+
+.card {
+  background: #111827;
+  border: 1px solid #1f2937;
+  border-radius: 12px;
+  padding: 16px;
+  display: grid;
+  gap: 4px;
+}
+
+.card-alert {
+  border-color: #b91c1c;
+  background: #1f1315;
+}
+
+.card-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+}
+
+.card-value {
+  font-size: 26px;
+  line-height: 1.1;
+}
+
+.severities {
+  display: grid;
+  gap: 8px;
+}
+
+.severities h2 {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+  margin: 0;
+}
+
+.severity-row {
+  display: grid;
+  grid-template-columns: 90px 1fr 40px;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.severity-bar {
+  background: #1f2937;
+  border-radius: 999px;
+  height: 8px;
+  overflow: hidden;
+}
+
+.severity-bar span {
+  display: block;
+  height: 100%;
+  background: #2563eb;
+}

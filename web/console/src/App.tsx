@@ -13,9 +13,10 @@ import {
 import { completeSignIn, getToken, logout, startSignIn } from "./auth";
 import { Customers } from "./Customers";
 import { Notifications } from "./Notifications";
+import { Overview } from "./Overview";
 import { Onboarding } from "./Onboarding";
 
-type View = "incidents" | "customers" | "notifications";
+type View = "incidents" | "overview" | "customers" | "notifications";
 
 /**
  * Operations console: incident queue with timeline, panel simulation, and a customer/site/panel
@@ -255,6 +256,12 @@ export function App() {
               Incidents
             </button>
             <button
+              className={view === "overview" ? "tab active" : "tab"}
+              onClick={() => setView("overview")}
+            >
+              Overview
+            </button>
+            <button
               className={view === "customers" ? "tab active" : "tab"}
               onClick={() => setView("customers")}
             >
@@ -270,9 +277,11 @@ export function App() {
           <h1>
             {view === "incidents"
               ? "Incident queue"
-              : view === "customers"
-                ? "Customers and sites"
-                : "Notification deliveries"}
+              : view === "overview"
+                ? "Operations overview"
+                : view === "customers"
+                  ? "Customers and sites"
+                  : "Notification deliveries"}
           </h1>
           {view === "incidents" && (
             <p className="muted">
@@ -302,6 +311,8 @@ export function App() {
           </button>
         </div>
       </header>
+
+      {view === "overview" && <Overview token={token} />}
 
       {view === "customers" && <Customers token={token} />}
 

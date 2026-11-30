@@ -91,7 +91,13 @@ await waitForKind("closed");
 console.log(`after close=${await timelineKinds()}`);
 await page.screenshot({ path: "../../docs/console-incidents.png" });
 
-// 4. Directory: customer -> site -> panel, the ownership view the support team uses.
+// 4. Overview: the queue size and reaction times the monitoring centre watches.
+await page.getByRole("button", { name: "Overview" }).click();
+await page.waitForSelector(".card-value", { timeout: 20000 });
+console.log(`overview cards=${await page.locator(".card-value").count()}`);
+await page.screenshot({ path: "../../docs/console-overview.png" });
+
+// 5. Directory: customer -> site -> panel, the ownership view the support team uses.
 await page.getByRole("button", { name: "Customers" }).click();
 await page.waitForSelector(".directory-item", { timeout: 20000 });
 await page.locator(".directory-item").first().click();

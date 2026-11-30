@@ -43,6 +43,11 @@ internal static class IncidentsEndpoints
             .WithName("CloseIncident")
             .RequireAuthorization("alarms.write");
 
+        // Service levels for the operations overview: how fast the team reacts and closes.
+        group.MapGet("/metrics", MetricsAsync)
+            .WithName("GetIncidentMetrics")
+            .RequireAuthorization("alarms.read");
+
         // Timeline of everything that happened to the incident, oldest first.
         group.MapGet("/{id:guid}/timeline", TimelineAsync)
             .WithName("GetIncidentTimeline")
@@ -178,6 +183,84 @@ internal static class IncidentsEndpoints
     }
 
     /// <summary>
+    /// Aggregates the incident queue into the numbers the operations lead reviews every morning.
+    /// </summary>
+    /// <remarks>
+    /// The window is bounded (last 30 days) so the query stays cheap as history grows; older incidents
+    /// belong in reporting, not in an operational dashboard.
+    /// </remarks>
+    private static async Task<Ok<IncidentMetricsResponse>> MetricsAsync(
+        ProcessingDbContext dbContext,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken)
+    {
+        DateTimeOffset now = timeProvider.GetUtcNow();
+        DateTimeOffset windowStart = now.AddDays(-30);
+
+        var rows = await dbContext.Incidents
+            .AsNoTracking()
+            .Where(incident => incident.OpenedAt >= windowStart)
+            .Select(incident => new
+            {
+                incident.Severity,
+                incident.Status,
+                incident.OpenedAt,
+                incident.AcknowledgedAt,
+                incident.ClosedAt
+            })
+            .ToListAsync(cancellationToken);
+
+        int open = rows.Count(row => row.Status == IncidentStatus.Open);
+        int acknowledged = rows.Count(row => row.Status == IncidentStatus.Acknowledged);
+        int closed = rows.Count(row => row.Status == IncidentStatus.Closed);
+
+        double? averageAcknowledgeMinutes = Average(rows
+            .Where(row => row.AcknowledgedAt is not null)
+            .Select(row => (row.AcknowledgedAt!.Value - row.OpenedAt).TotalMinutes));
+
+        double? averageCloseMinutes = Average(rows
+            .Where(row => row.ClosedAt is not null)
+            .Select(row => (row.ClosedAt!.Value - row.OpenedAt).TotalMinutes));
+
+        double? oldestOpenMinutes = open == 0
+            ? null
+            : Math.Round(rows
+                .Where(row => row.Status == IncidentStatus.Open)
+                .Max(row => (now - row.OpenedAt).TotalMinutes), 1);
+
+        // An incident that is still open after 30 minutes is a service-level breach for a monitoring
+        // centre: somebody should already be looking at it.
+        int breached = rows.Count(row => row.Status == IncidentStatus.Open && now - row.OpenedAt > TimeSpan.FromMinutes(30));
+
+        List<SeverityCount> bySeverity = rows
+            .GroupBy(row => row.Severity)
+            .Select(group => new SeverityCount(group.Key.ToString(), group.Count()))
+            .OrderByDescending(item => item.Count)
+            .ToList();
+
+        IncidentMetricsResponse response = new(
+            Total: rows.Count,
+            Open: open,
+            Acknowledged: acknowledged,
+            Closed: closed,
+            BreachedOpen: breached,
+            AverageAcknowledgeMinutes: averageAcknowledgeMinutes,
+            AverageCloseMinutes: averageCloseMinutes,
+            OldestOpenMinutes: oldestOpenMinutes,
+            BySeverity: bySeverity);
+
+        return TypedResults.Ok(response);
+    }
+
+    /// <summary>Average of a sequence, or null when there is nothing to average.</summary>
+    /// <param name="values">Samples.</param>
+    private static double? Average(IEnumerable<double> values)
+    {
+        double[] samples = values.ToArray();
+        return samples.Length == 0 ? null : Math.Round(samples.Average(), 1);
+    }
+
+    /// <summary>
     /// Builds the incident timeline from the aggregate timestamps.
     /// </summary>
     /// <remarks>
@@ -236,6 +319,21 @@ internal static class IncidentsEndpoints
         DateTimeOffset OpenedAt,
         DateTimeOffset? AcknowledgedAt,
         DateTimeOffset? ClosedAt);
+
+    /// <summary>Aggregated service levels for the operations overview.</summary>
+    internal sealed record IncidentMetricsResponse(
+        int Total,
+        int Open,
+        int Acknowledged,
+        int Closed,
+        int BreachedOpen,
+        double? AverageAcknowledgeMinutes,
+        double? AverageCloseMinutes,
+        double? OldestOpenMinutes,
+        IReadOnlyCollection<SeverityCount> BySeverity);
+
+    /// <summary>Incident count for one severity.</summary>
+    internal sealed record SeverityCount(string Severity, int Count);
 
     /// <summary>One entry of the incident timeline.</summary>
     internal sealed record TimelineEntry(DateTimeOffset At, string Kind, string Description);
