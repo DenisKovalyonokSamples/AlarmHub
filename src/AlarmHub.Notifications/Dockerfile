@@ -6,6 +6,7 @@ WORKDIR /src
 # Copy only project files first so `dotnet restore` stays cached when code changes.
 COPY Directory.Build.props ./
 COPY src/AlarmHub.Contracts/AlarmHub.Contracts.csproj src/AlarmHub.Contracts/
+COPY src/AlarmHub.Shared/AlarmHub.Shared.csproj src/AlarmHub.Shared/
 COPY src/AlarmHub.Notifications/AlarmHub.Notifications.csproj src/AlarmHub.Notifications/
 RUN dotnet restore src/AlarmHub.Notifications/AlarmHub.Notifications.csproj
 

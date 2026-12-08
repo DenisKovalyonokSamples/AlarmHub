@@ -1,4 +1,4 @@
-﻿# Local development stack for AlarmHub.
+# Local development stack for AlarmHub.
 # Core infrastructure always starts; the five services run under the "app" profile so you can
 # either run them with `dotnet run` (fast inner loop) or fully in containers:
 #   docker compose --profile app up -d --build
@@ -164,6 +164,7 @@ services:
       ConnectionStrings__Notifications: Host=postgres;Port=5432;Database=alarmhub_notifications;Username=alarm;Password=alarm
       ConnectionStrings__ServiceBus: Endpoint=sb://servicebus;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;
       Notifications__DefaultRecipient: operations@alarmhub.local
+      Services__ApiBaseAddress: http://api:8080
       Auth__Authority: http://identity:8080
       OpenTelemetry__Endpoint: http://otel-collector:4317
     ports:
@@ -171,6 +172,7 @@ services:
 
 volumes:
   alarmhub-pgdata:
+
 
 
 

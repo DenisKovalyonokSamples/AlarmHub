@@ -1,4 +1,5 @@
 using AlarmHub.Api.Endpoints;
+using AlarmHub.Shared.Configuration;
 using AlarmHub.Api.Infrastructure.Incidents;
 using AlarmHub.Api.Infrastructure.Panels;
 using AlarmHub.Api.Infrastructure.Persistence;
@@ -23,9 +24,12 @@ builder.Services.AddOpenApi();
 
 builder.Services.AddHealthChecks();
 
-// The console (5173) and the customer portal (5174) both call this API from the browser.
+// The allowed browser origins live in configuration: the console and the portal run on different
+// ports in development and on different host names in production.
+string[] allowedOrigins = builder.Configuration.GetStringArray("Cors:AllowedOrigins");
+
 builder.Services.AddCors(options => options.AddPolicy("console", policy => policy
-    .WithOrigins("http://localhost:5173", "http://localhost:5174")
+    .WithOrigins(allowedOrigins)
     .AllowAnyHeader()
     .AllowAnyMethod()));
 
@@ -33,12 +37,12 @@ builder.Services.AddCors(options => options.AddPolicy("console", policy => polic
 // One database per service: the API owns customers, sites, panels and sensors and nothing else.
 // The demo simulator proxies to the ingest service, which owns the outbox.
 builder.Services.AddHttpClient("ingest", client =>
-    client.BaseAddress = new Uri(builder.Configuration["Services:IngestBaseAddress"] ?? "http://localhost:5081"));
+    client.BaseAddress = new Uri(builder.Configuration.GetRequiredValue("Services:IngestBaseAddress")));
 
 // The customer portal reads incident history through the API, which asks processing for the sites the
 // customer owns; the incident service never learns about customers.
 builder.Services.AddHttpClient<IIncidentDirectory, HttpIncidentDirectory>(client =>
-    client.BaseAddress = new Uri(builder.Configuration["Services:ProcessingBaseAddress"] ?? "http://localhost:5083"));
+    client.BaseAddress = new Uri(builder.Configuration.GetRequiredValue("Services:ProcessingBaseAddress")));
 
 builder.Services.AddDbContext<AlarmHubDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("AlarmHub")));
@@ -55,8 +59,8 @@ builder.Services.AddHostedService<PanelOfflineMonitor>();
 
 // Identity: the same code validates tokens from the local OpenIddict server or from Auth0.
 // Switching providers is a configuration change, not a code change.
-string authority = builder.Configuration["Auth:Authority"] ?? "http://localhost:5082";
-string audience = builder.Configuration["Auth:Audience"] ?? "alarmhub-api";
+string authority = builder.Configuration.GetRequiredValue("Auth:Authority");
+string audience = builder.Configuration.GetRequiredValue("Auth:Audience");
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>

@@ -23,6 +23,10 @@
     <ProjectReference Include="..\..\src\AlarmHub.Contracts\AlarmHub.Contracts.csproj" />
     <ProjectReference Include="..\..\src\AlarmHub.Api\AlarmHub.Api.csproj" />
     <ProjectReference Include="..\..\src\AlarmHub.Processing\AlarmHub.Processing.csproj" />
+    <ProjectReference Include="..\..\src\AlarmHub.Notifications\AlarmHub.Notifications.csproj" />
+    <ProjectReference Include="..\..\src\AlarmHub.Shared\AlarmHub.Shared.csproj" />
   </ItemGroup>
 
 </Project>
+
+

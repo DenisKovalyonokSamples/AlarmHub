@@ -1,4 +1,5 @@
 using AlarmHub.Notifications.Endpoints;
+using AlarmHub.Shared.Configuration;
 using AlarmHub.Notifications.Infrastructure;
 using AlarmHub.Notifications.Messaging;
 using AlarmHub.Notifications.Notifications;
@@ -25,11 +26,16 @@ builder.Services.AddDbContext<NotificationsDbContext>(options =>
 builder.Services.AddSingleton(TimeProvider.System);
 
 // The provider is swappable: the log sender is used until a real e-mail provider is configured.
+// Contacts live in the API; the notification service reads them at send time and falls back to the
+// operations inbox when the directory is unreachable.
+builder.Services.AddHttpClient<ISiteContactDirectory, HttpSiteContactDirectory>(client =>
+    client.BaseAddress = new Uri(builder.Configuration.GetRequiredValue("Services:ApiBaseAddress")));
+
 builder.Services.AddSingleton<INotificationSender, LogNotificationSender>();
 
 // The console reads the delivery history, so this service validates tokens like the others do.
-string authority = builder.Configuration["Auth:Authority"] ?? "http://localhost:5082";
-string audience = builder.Configuration["Auth:Audience"] ?? "alarmhub-api";
+string authority = builder.Configuration.GetRequiredValue("Auth:Authority");
+string audience = builder.Configuration.GetRequiredValue("Auth:Audience");
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -47,7 +53,7 @@ builder.Services.AddAuthorization(options =>
 });
 
 builder.Services.AddCors(options => options.AddPolicy("console", policy => policy
-    .WithOrigins("http://localhost:5173")
+    .WithOrigins(builder.Configuration.GetStringArray("Cors:AllowedOrigins"))
     .AllowAnyHeader()
     .AllowAnyMethod()));
 
@@ -58,8 +64,11 @@ static bool HasScope(System.Security.Claims.ClaimsPrincipal user, string scope) 
         .Contains(scope, StringComparer.Ordinal);
 
 string? serviceBusConnection = builder.Configuration.GetConnectionString("ServiceBus");
-string topicName = builder.Configuration["ServiceBus:Topic"] ?? "incidents";
-string subscriptionName = builder.Configuration["ServiceBus:Subscription"] ?? "notifications";
+string topicName = builder.Configuration.GetRequiredValue("ServiceBus:Topic");
+string subscriptionName = builder.Configuration.GetRequiredValue("ServiceBus:Subscription");
+
+// Validated once at startup so a missing fallback address fails the deployment, not the alert.
+_ = builder.Configuration.GetRequiredValue("Notifications:DefaultRecipient");
 
 if (!string.IsNullOrWhiteSpace(serviceBusConnection))
 {

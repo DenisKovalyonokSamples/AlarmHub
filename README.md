@@ -186,6 +186,10 @@ Each site also keeps its own **alert contacts**: the people who are called when 
 customer maintains the list in the portal, the operations side can see the same list, and the
 notification service reads it through `/internal/sites/{id}/contacts` instead of keeping a copy.
 
+Delivery follows the list: one message per contact, one row per recipient (so a redelivered message
+only reaches the people who have not been notified yet). A site without contacts falls back to the
+operations inbox, and if the API is unreachable the alert still goes out there rather than being lost.
+
 ![Alert contacts](docs/portal-contacts.png)
 
 ## Tests
@@ -213,13 +217,26 @@ deployment history.
 production landing zone would add on top.
 ## Configuration
 
+Every address, origin and name is read from `appsettings.json` and can be overridden by environment
+variables (`Services__ApiBaseAddress=http://api:8080`), so moving a service is a deployment change,
+not a rebuild. Nothing in code falls back to a localhost URL: a missing key fails startup with a
+message that names it.
+
 | Key | Purpose |
 |---|---|
 | `ConnectionStrings:AlarmHub`, `:Ingest`, `:Processing`, `:Notifications`, `:Identity` | Per-service databases |
 | `ConnectionStrings:ServiceBus` | Emulator or Azure Service Bus; empty means the log publisher is used |
 | `Auth:Authority`, `Auth:Audience` | Local issuer or Auth0 tenant |
-| `Identity:DemoClientSecret` | Secret for the seeded demo client (development only) |
+| `Services:ApiBaseAddress`, `:IngestBaseAddress`, `:ProcessingBaseAddress` | Where each service finds its neighbours |
+| `Cors:AllowedOrigins` | Browser origins allowed to call the API and the identity service |
+| `ServiceBus:Topic`, `:PublishTopic`, `:Subscription` | Topology names, so a second environment can use its own |
+| `Notifications:DefaultRecipient` | Inbox that receives alerts for a site without contacts |
+| `Panels:OfflineAfterMinutes`, `Panels:SweepIntervalSeconds` | Liveness thresholds |
+| `Identity:DemoClientSecret`, `Identity:DevPassword` | Development credentials for the seeded clients |
 | `OpenTelemetry:Endpoint` | OTLP collector endpoint |
+
+`scripts/dev/get-token.ps1` and the compose file use the same keys, so a local run and a container run
+differ only in values.
 
 ## Migrations
 

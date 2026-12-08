@@ -66,7 +66,7 @@ namespace AlarmHub.Notifications.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("IncidentId", "Channel")
+                    b.HasIndex("IncidentId", "Channel", "Recipient")
                         .IsUnique();
 
                     b.ToTable("notifications", (string)null);

@@ -6,6 +6,7 @@
     <Project Path="src/AlarmHub.Ingest/AlarmHub.Ingest.csproj" />
     <Project Path="src/AlarmHub.Notifications/AlarmHub.Notifications.csproj" />
     <Project Path="src/AlarmHub.Processing/AlarmHub.Processing.csproj" />
+    <Project Path="src/AlarmHub.Shared/AlarmHub.Shared.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/AlarmHub.ArchitectureTests/AlarmHub.ArchitectureTests.csproj" />

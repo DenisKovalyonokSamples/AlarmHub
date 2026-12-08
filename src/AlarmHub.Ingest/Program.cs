@@ -1,4 +1,5 @@
 using AlarmHub.Ingest.Endpoints;
+using AlarmHub.Shared.Configuration;
 using AlarmHub.Ingest.Infrastructure;
 using AlarmHub.Ingest.Messaging;
 using Azure.Messaging.ServiceBus;
@@ -26,13 +27,13 @@ builder.Services.AddSingleton(TimeProvider.System);
 // Panel credentials are validated by the API service, the single owner of the panel registry.
 builder.Services.AddHttpClient<IPanelDirectory, HttpPanelDirectory>(client =>
 {
-    client.BaseAddress = new Uri(builder.Configuration["Services:ApiBaseAddress"] ?? "http://localhost:5080");
+    client.BaseAddress = new Uri(builder.Configuration.GetRequiredValue("Services:ApiBaseAddress"));
 });
 
 // Service Bus is optional locally: without a connection string the log publisher is used and the
 // pipeline stays fully demonstrable. In Azure the same code path talks to a real topic.
 string? serviceBusConnection = builder.Configuration.GetConnectionString("ServiceBus");
-string topicName = builder.Configuration["ServiceBus:Topic"] ?? "device-events";
+string topicName = builder.Configuration.GetRequiredValue("ServiceBus:Topic");
 
 if (string.IsNullOrWhiteSpace(serviceBusConnection))
 {

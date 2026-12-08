@@ -1,4 +1,5 @@
 using AlarmHub.Processing.Endpoints;
+using AlarmHub.Shared.Configuration;
 using AlarmHub.Processing.Infrastructure;
 using AlarmHub.Processing.Messaging;
 using Azure.Messaging.ServiceBus;
@@ -19,7 +20,7 @@ builder.Services.AddHealthChecks();
 
 // The React console calls this API from the Vite dev server during development.
 builder.Services.AddCors(options => options.AddPolicy("console", policy => policy
-    .WithOrigins("http://localhost:5173")
+    .WithOrigins(builder.Configuration.GetStringArray("Cors:AllowedOrigins"))
     .AllowAnyHeader()
     .AllowAnyMethod()));
 
@@ -31,12 +32,12 @@ builder.Services.AddSingleton(TimeProvider.System);
 
 builder.Services.AddHttpClient<IPanelDirectory, HttpPanelDirectory>(client =>
 {
-    client.BaseAddress = new Uri(builder.Configuration["Services:ApiBaseAddress"] ?? "http://localhost:5080");
+    client.BaseAddress = new Uri(builder.Configuration.GetRequiredValue("Services:ApiBaseAddress"));
 });
 
 // The console reads incidents from this service, so it validates tokens the same way the API does.
-string authority = builder.Configuration["Auth:Authority"] ?? "http://localhost:5082";
-string audience = builder.Configuration["Auth:Audience"] ?? "alarmhub-api";
+string authority = builder.Configuration.GetRequiredValue("Auth:Authority");
+string audience = builder.Configuration.GetRequiredValue("Auth:Audience");
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -60,9 +61,9 @@ static bool HasScope(System.Security.Claims.ClaimsPrincipal user, string scope) 
         .Contains(scope, StringComparer.Ordinal);
 
 string? serviceBusConnection = builder.Configuration.GetConnectionString("ServiceBus");
-string consumeTopic = builder.Configuration["ServiceBus:Topic"] ?? "device-events";
-string publishTopic = builder.Configuration["ServiceBus:PublishTopic"] ?? "incidents";
-string subscriptionName = builder.Configuration["ServiceBus:Subscription"] ?? "processing";
+string consumeTopic = builder.Configuration.GetRequiredValue("ServiceBus:Topic");
+string publishTopic = builder.Configuration.GetRequiredValue("ServiceBus:PublishTopic");
+string subscriptionName = builder.Configuration.GetRequiredValue("ServiceBus:Subscription");
 
 if (string.IsNullOrWhiteSpace(serviceBusConnection))
 {

@@ -31,8 +31,9 @@ public sealed class NotificationsDbContext(DbContextOptions<NotificationsDbConte
             entity.Property(record => record.Status).HasConversion<string>().HasMaxLength(16);
             entity.Property(record => record.LastError).HasMaxLength(2000);
 
-            // Idempotency: one notification per incident per channel.
-            entity.HasIndex(record => new { record.IncidentId, record.Channel }).IsUnique();
+            // Idempotency: one notification per incident, channel and recipient, so a redelivered
+            // message only reaches the people who have not been notified yet.
+            entity.HasIndex(record => new { record.IncidentId, record.Channel, record.Recipient }).IsUnique();
         });
     }
 }

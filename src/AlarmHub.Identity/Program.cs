@@ -1,5 +1,6 @@
 using AlarmHub.Identity.Endpoints;
 using AlarmHub.Identity.Infrastructure;
+using AlarmHub.Shared.Configuration;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
 using OpenTelemetry.Resources;
@@ -33,7 +34,7 @@ builder.Services
 // The React console runs on the Vite dev server during development and calls the token endpoint
 // directly, so the origin must be allowed explicitly.
 builder.Services.AddCors(options => options.AddPolicy("console", policy => policy
-    .WithOrigins("http://localhost:5173", "http://localhost:5174")
+    .WithOrigins(builder.Configuration.GetStringArray("Cors:AllowedOrigins"))
     .AllowAnyHeader()
     .AllowAnyMethod()));
 
@@ -149,6 +150,7 @@ app.Run();
 public partial class Program
 {
 }
+
 
 
 

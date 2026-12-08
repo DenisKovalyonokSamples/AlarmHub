@@ -1,42 +1,49 @@
-﻿using System.Diagnostics;
 using System.Text.Json;
+using AlarmHub.Shared.Configuration;
 using AlarmHub.Contracts.Incidents;
 using AlarmHub.Notifications.Domain;
 using AlarmHub.Notifications.Infrastructure;
 using AlarmHub.Notifications.Notifications;
 using Azure.Messaging.ServiceBus;
 using Microsoft.EntityFrameworkCore;
+using System.Diagnostics;
 
 namespace AlarmHub.Notifications.Messaging;
 
 /// <summary>
-/// Consumes <c>IncidentOpenedV1</c> and delivers one notification per incident.
+/// Turns <see cref="IncidentOpenedV1"/> into one notification per site contact.
 /// </summary>
 /// <remarks>
-/// Delivery semantics:
-/// <list type="bullet">
-/// <item><description>the unique index on (incident, channel) makes redelivery harmless;</description></item>
-/// <item><description>a provider failure leaves the message uncompleted so Service Bus retries it and eventually
-/// dead-letters it, instead of silently losing the alert;</description></item>
-/// <item><description>the full message body is written to the log only by the development sender.</description></item>
-/// </list>
+/// Delivery is at-least-once: a record per recipient makes the retry idempotent, so a redelivered
+/// message only sends to the people who have not been notified yet. When a site has no contacts the
+/// alert goes to the operations inbox, because silence is the worst outcome for an alarm company.
 /// </remarks>
 /// <param name="processor">Processor bound to the notifications subscription.</param>
 /// <param name="scopeFactory">Scope factory for the DbContext.</param>
 /// <param name="sender">Delivery provider.</param>
+/// <param name="contacts">Directory of the people configured for a site.</param>
 /// <param name="configuration">Configuration holding the fallback recipient.</param>
 /// <param name="timeProvider">Clock.</param>
 /// <param name="logger">Logger.</param>
-public sealed class IncidentOpenedConsumer(
+public sealed partial class IncidentOpenedConsumer(
     ServiceBusProcessor processor,
     IServiceScopeFactory scopeFactory,
     INotificationSender sender,
+    ISiteContactDirectory contacts,
     IConfiguration configuration,
     TimeProvider timeProvider,
-    ILogger<IncidentOpenedConsumer> logger) : BackgroundService
+    ILogger<IncidentOpenedConsumer> logger)
+    : IHostedService
 {
     /// <inheritdoc />
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    public Task StartAsync(CancellationToken cancellationToken) => RunAsync(cancellationToken);
+
+    /// <inheritdoc />
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>Consumes incident messages until the host stops.</summary>
+    /// <param name="stoppingToken">Cancellation token.</param>
+    private async Task RunAsync(CancellationToken stoppingToken)
     {
         processor.ProcessMessageAsync += HandleMessageAsync;
         processor.ProcessErrorAsync += HandleErrorAsync;
@@ -75,7 +82,6 @@ public sealed class IncidentOpenedConsumer(
 
         using Activity? activity = TraceSource.Instance.StartActivity("SendIncidentNotification", ActivityKind.Consumer, parentContext);
 
-
         IncidentOpenedV1? incident = JsonSerializer.Deserialize<IncidentOpenedV1>(args.Message.Body);
 
         if (incident is null)
@@ -88,46 +94,78 @@ public sealed class IncidentOpenedConsumer(
         using IServiceScope scope = scopeFactory.CreateScope();
         NotificationsDbContext dbContext = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
 
-        bool alreadyNotified = await dbContext.Notifications
-            .AnyAsync(record => record.IncidentId == incident.IncidentId, args.CancellationToken);
+        IReadOnlyCollection<string> recipients = await ResolveRecipientsAsync(incident, args.CancellationToken);
 
-        if (alreadyNotified)
+        if (recipients.Count == 0)
         {
             NotificationsLog.DuplicateIgnored(logger, incident.IncidentId);
             await args.CompleteMessageAsync(args.Message, args.CancellationToken);
             return;
         }
 
-        // Until customer contacts are resolved through the API, all alerts go to the operations inbox.
-        string recipient = configuration["Notifications:DefaultRecipient"] ?? "operations@alarmhub.local";
-
-        NotificationRecord record = NotificationRecord.Create(
-            incident.IncidentId,
-            incident.SiteId,
-            recipient,
-            $"[{incident.Severity}] {incident.Title}");
-
-        dbContext.Notifications.Add(record);
-
-        try
+        foreach (string recipient in recipients)
         {
-            await sender.SendAsync(record.Recipient, record.Subject, BuildBody(incident), args.CancellationToken);
+            bool alreadyNotified = await dbContext.Notifications
+                .AnyAsync(
+                    record => record.IncidentId == incident.IncidentId && record.Recipient == recipient,
+                    args.CancellationToken);
 
-            record.MarkSent(timeProvider.GetUtcNow());
-            await dbContext.SaveChangesAsync(args.CancellationToken);
-            await args.CompleteMessageAsync(args.Message, args.CancellationToken);
+            if (alreadyNotified)
+            {
+                NotificationsLog.DuplicateIgnored(logger, incident.IncidentId);
+                continue;
+            }
 
-            NotificationsLog.IncidentNotified(logger, incident.IncidentId, record.Recipient);
+            NotificationRecord record = NotificationRecord.Create(
+                incident.IncidentId,
+                incident.SiteId,
+                recipient,
+                $"[{incident.Severity}] {incident.Title}");
+
+            dbContext.Notifications.Add(record);
+
+            try
+            {
+                await sender.SendAsync(record.Recipient, record.Subject, BuildBody(incident), args.CancellationToken);
+
+                record.MarkSent(timeProvider.GetUtcNow());
+                await dbContext.SaveChangesAsync(args.CancellationToken);
+
+                NotificationsLog.IncidentNotified(logger, incident.IncidentId, record.Recipient);
+            }
+            catch (Exception exception)
+            {
+                // Keep the record with the error, then abandon so Service Bus retries the message. The
+                // recipients that already have a record are skipped on the next attempt.
+                record.RegisterFailure(exception.Message);
+                await dbContext.SaveChangesAsync(CancellationToken.None);
+
+                NotificationsLog.DeliveryFailed(logger, incident.IncidentId, exception);
+                await args.AbandonMessageAsync(args.Message, cancellationToken: args.CancellationToken);
+                return;
+            }
         }
-        catch (Exception exception)
+
+        await args.CompleteMessageAsync(args.Message, args.CancellationToken);
+    }
+
+    /// <summary>
+    /// Resolves who should receive the alert: the site contacts, or the operations inbox when the
+    /// customer has not configured anybody yet.
+    /// </summary>
+    private async Task<IReadOnlyCollection<string>> ResolveRecipientsAsync(
+        IncidentOpenedV1 incident,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyCollection<string> configured = await contacts.GetEmailsAsync(incident.SiteId, cancellationToken);
+
+        if (configured.Count > 0)
         {
-            // Keep the record with the error, then abandon so Service Bus retries the message.
-            record.RegisterFailure(exception.Message);
-            await dbContext.SaveChangesAsync(CancellationToken.None);
-
-            NotificationsLog.DeliveryFailed(logger, incident.IncidentId, exception);
-            await args.AbandonMessageAsync(args.Message, cancellationToken: args.CancellationToken);
+            return configured;
         }
+
+        string fallback = configuration.GetRequiredValue("Notifications:DefaultRecipient");
+        return [fallback];
     }
 
     /// <summary>Builds the plain-text notification body.</summary>
@@ -150,4 +188,3 @@ public sealed class IncidentOpenedConsumer(
         return Task.CompletedTask;
     }
 }
-
