@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  addContact,
   getTimeline,
+  listContacts,
+  removeContact,
   listIncidents,
   listPanels,
   setArmedState,
+  type PortalContact,
   type PortalIncident,
   type PortalPanel,
   type PortalTimelineEntry
@@ -22,6 +26,8 @@ export function App() {
   const [incidents, setIncidents] = useState<PortalIncident[]>([]);
   const [expandedIncident, setExpandedIncident] = useState<string | null>(null);
   const [timeline, setTimeline] = useState<PortalTimelineEntry[]>([]);
+  const [contacts, setContacts] = useState<Record<string, PortalContact[]>>({});
+  const [contactDraft, setContactDraft] = useState<{ siteId: string; name: string; email: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -31,7 +37,14 @@ export function App() {
     setError(null);
 
     try {
-      setPanels(await listPanels(accessToken));
+      const loadedPanels = await listPanels(accessToken);
+      setPanels(loadedPanels);
+
+      const siteIds = [...new Set(loadedPanels.map((panel) => panel.siteId))];
+      const loaded = await Promise.all(
+        siteIds.map(async (siteId) => [siteId, await listContacts(accessToken, siteId)] as const)
+      );
+      setContacts(Object.fromEntries(loaded));
 
       // The history is secondary: a failure there must not hide the arm/disarm controls.
       try {
@@ -111,6 +124,42 @@ export function App() {
     }
   }
 
+  /** Adds a contact to a site and refreshes that site's list. */
+  async function submitContact(siteId: string, name: string, email: string) {
+    if (!token) {
+      return;
+    }
+
+    setError(null);
+
+    try {
+      await addContact(token, siteId, name, email);
+      setContacts((current) => ({ ...current, [siteId]: [] }));
+      const refreshed = await listContacts(token, siteId);
+      setContacts((current) => ({ ...current, [siteId]: refreshed }));
+      setContactDraft(null);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Adding the contact failed");
+    }
+  }
+
+  /** Removes a contact and refreshes that site's list. */
+  async function dropContact(siteId: string, contactId: string) {
+    if (!token) {
+      return;
+    }
+
+    setError(null);
+
+    try {
+      await removeContact(token, siteId, contactId);
+      const refreshed = await listContacts(token, siteId);
+      setContacts((current) => ({ ...current, [siteId]: refreshed }));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Removing the contact failed");
+    }
+  }
+
   async function toggle(panel: PortalPanel) {
     if (!token) {
       return;
@@ -177,6 +226,64 @@ export function App() {
               <button disabled={busyId === panel.id} onClick={() => void toggle(panel)}>
                 {busyId === panel.id ? "Working…" : panel.armedState === "Armed" ? "Disarm" : "Arm"}
               </button>
+            </div>
+
+            <div className="contacts">
+              <span className="muted">Alert contacts</span>
+
+              <ul className="contact-list">
+                {(contacts[panel.siteId] ?? []).map((contact) => (
+                  <li key={contact.id}>
+                    <span>{contact.name}</span>
+                    <span className="muted">{contact.email}</span>
+                    <button
+                      className="ghost small"
+                      onClick={() => void dropContact(panel.siteId, contact.id)}
+                      aria-label={`Remove ${contact.email}`}
+                    >
+                      Remove
+                    </button>
+                  </li>
+                ))}
+
+                {(contacts[panel.siteId] ?? []).length === 0 && (
+                  <li className="muted">Nobody is configured yet; alerts go to the operations desk.</li>
+                )}
+              </ul>
+
+              {contactDraft?.siteId === panel.siteId ? (
+                <form
+                  className="contact-form"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void submitContact(panel.siteId, contactDraft.name, contactDraft.email);
+                  }}
+                >
+                  <input
+                    placeholder="Name"
+                    value={contactDraft.name}
+                    onChange={(event) => setContactDraft({ ...contactDraft, name: event.target.value })}
+                  />
+                  <input
+                    placeholder="name@example.com"
+                    type="email"
+                    required
+                    value={contactDraft.email}
+                    onChange={(event) => setContactDraft({ ...contactDraft, email: event.target.value })}
+                  />
+                  <button type="submit">Add</button>
+                  <button type="button" className="ghost small" onClick={() => setContactDraft(null)}>
+                    Cancel
+                  </button>
+                </form>
+              ) : (
+                <button
+                  className="ghost small"
+                  onClick={() => setContactDraft({ siteId: panel.siteId, name: "", email: "" })}
+                >
+                  Add contact
+                </button>
+              )}
             </div>
           </li>
         ))}

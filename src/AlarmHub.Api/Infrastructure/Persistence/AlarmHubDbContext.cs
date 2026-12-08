@@ -28,6 +28,9 @@ public sealed class AlarmHubDbContext(DbContextOptions<AlarmHubDbContext> option
     /// <summary>Sensors wired to panels.</summary>
     public DbSet<Sensor> Sensors => Set<Sensor>();
 
+    /// <summary>People notified when an incident opens at a site.</summary>
+    public DbSet<SiteContact> SiteContacts => Set<SiteContact>();
+
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -66,10 +69,26 @@ public sealed class AlarmHubDbContext(DbContextOptions<AlarmHubDbContext> option
                 address.Property(a => a.CountryCode).HasColumnName("address_country_code").HasMaxLength(2);
             });
 
+            entity.HasMany<SiteContact>()
+                .WithOne()
+                .HasForeignKey(contact => contact.SiteId)
+                .OnDelete(DeleteBehavior.Cascade);
+
             entity.HasMany(site => site.Panels)
                 .WithOne()
                 .HasForeignKey(panel => panel.SiteId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<SiteContact>(entity =>
+        {
+            entity.ToTable("site_contacts");
+            entity.HasKey(contact => contact.Id);
+            entity.Property(contact => contact.Name).HasMaxLength(200).IsRequired();
+            entity.Property(contact => contact.Email).HasMaxLength(320).IsRequired();
+
+            // One person should not be notified twice for the same site.
+            entity.HasIndex(contact => new { contact.SiteId, contact.Email }).IsUnique();
         });
 
         modelBuilder.Entity<AlarmPanel>(entity =>

@@ -38,8 +38,44 @@ internal static class InternalPanelsEndpoints
         group.MapPost("/{panelId:guid}/armed-state", RecordArmedStateAsync)
             .WithName("RecordPanelArmedState");
 
+        // Contacts are read by the notification service when an incident opens, so they travel on the
+        // internal prefix instead of the public API.
+        app.MapGroup("/internal/sites")
+            .WithTags("Internal")
+            .ExcludeFromDescription()
+            .MapGet("/{siteId:guid}/contacts", ListContactsAsync)
+            .WithName("GetSiteContacts");
+
         return app;
     }
+
+    /// <summary>
+    /// Returns the addresses that should receive an alert for a site.
+    /// </summary>
+    /// <remarks>
+    /// An empty list means the site has no contacts yet; the notification service falls back to the
+    /// operations inbox in that case.
+    /// </remarks>
+    private static async Task<Ok<IReadOnlyCollection<SiteContactEntry>>> ListContactsAsync(
+        Guid siteId,
+        AlarmHubDbContext dbContext,
+        CancellationToken cancellationToken)
+    {
+        List<SiteContactEntry> contacts = await dbContext.SiteContacts
+            .AsNoTracking()
+            .Where(contact => contact.SiteId == siteId)
+            .OrderBy(contact => contact.CreatedAt)
+            .Select(contact => new SiteContactEntry(contact.Id, contact.Name, contact.Email))
+            .ToListAsync(cancellationToken);
+
+        return TypedResults.Ok<IReadOnlyCollection<SiteContactEntry>>(contacts);
+    }
+
+    /// <summary>Contact row returned to service-to-service callers.</summary>
+    /// <param name="Id">Contact identifier.</param>
+    /// <param name="Name">Display name.</param>
+    /// <param name="Email">Address that receives alerts.</param>
+    internal sealed record SiteContactEntry(Guid Id, string Name, string Email);
 
     /// <summary>
     /// Marks the panel as online after an accepted telemetry event.

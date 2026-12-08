@@ -4,6 +4,7 @@ const API = import.meta.env.VITE_API_URL ?? "http://localhost:5080";
 
 export type PortalPanel = {
   id: string;
+  siteId: string;
   serialNumber: string;
   model: string;
   status: string;
@@ -82,4 +83,57 @@ export async function getTimeline(token: string, incidentId: string): Promise<Po
   }
 
   return (await response.json()) as PortalTimelineEntry[];
+}
+
+export type PortalContact = {
+  id: string;
+  name: string;
+  email: string;
+};
+
+/** Lists the people who receive alerts for one of the customer's sites. */
+export async function listContacts(token: string, siteId: string): Promise<PortalContact[]> {
+  const response = await fetch(`${API}/portal/sites/${siteId}/contacts`, { headers: authHeaders(token) });
+
+  if (!response.ok) {
+    throw new Error(`Loading the alert contacts failed with ${response.status}`);
+  }
+
+  return (await response.json()) as PortalContact[];
+}
+
+/** Adds a contact to a site; the API refuses duplicates. */
+export async function addContact(
+  token: string,
+  siteId: string,
+  name: string,
+  email: string
+): Promise<PortalContact> {
+  const response = await fetch(`${API}/portal/sites/${siteId}/contacts`, {
+    method: "POST",
+    headers: { ...authHeaders(token), "Content-Type": "application/json" },
+    body: JSON.stringify({ name, email })
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      response.status === 409
+        ? "That address already receives alerts for this site."
+        : `Adding the contact failed with ${response.status}`
+    );
+  }
+
+  return (await response.json()) as PortalContact;
+}
+
+/** Removes a contact from a site. */
+export async function removeContact(token: string, siteId: string, contactId: string): Promise<void> {
+  const response = await fetch(`${API}/portal/sites/${siteId}/contacts/${contactId}`, {
+    method: "DELETE",
+    headers: authHeaders(token)
+  });
+
+  if (!response.ok) {
+    throw new Error(`Removing the contact failed with ${response.status}`);
+  }
 }

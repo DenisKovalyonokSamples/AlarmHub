@@ -182,6 +182,12 @@ returns nothing rather than the whole history, and an incident of another custom
 
 ![Customer alarm history](docs/portal-history.png)
 
+Each site also keeps its own **alert contacts**: the people who are called when an incident opens. The
+customer maintains the list in the portal, the operations side can see the same list, and the
+notification service reads it through `/internal/sites/{id}/contacts` instead of keeping a copy.
+
+![Alert contacts](docs/portal-contacts.png)
+
 ## Tests
 
 ```bash
@@ -236,6 +242,10 @@ pwsh scripts/db/migrate.ps1 -Service All -WhatIf
 version rather than whatever is installed. The `Migrate databases` workflow (`.github/workflows/migrate.yml`)
 wraps the script with a manual dispatch: choose the environment and one service (or all), optionally
 as a dry run. Connection strings come from environment secrets, never from repository variables.
+
+`dotnet ef migrations add` also emits an empty `/// <inheritdoc />` on the migration class and on
+Up/Down. There is nothing to inherit there, so `scripts/dev/tidy-migrations.ps1` strips those lines;
+run it right after scaffolding and commit the result.
 
 ## Roadmap
 

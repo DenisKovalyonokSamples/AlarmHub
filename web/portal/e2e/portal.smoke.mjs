@@ -129,6 +129,16 @@ console.log(`timeline entries=${await page.locator(".history .timeline li").coun
 console.log(`page errors=${(await page.locator(".error").allInnerTexts()).join(" | ")}`);
 
 await page.screenshot({ path: "../../docs/portal-history.png" });
+
+// Alert contacts: add one through the form and check it lands in the list.
+await page.getByRole("button", { name: "Add contact" }).first().click();
+await page.locator(".contact-form input[placeholder='Name']").fill("Night guard");
+await page.locator(".contact-form input[type='email']").fill(`guard+${Date.now()}@alarmhub.test`);
+await page.locator(".contact-form button[type='submit']").click();
+await page.waitForSelector(".contact-list li:has-text('Night guard')", { timeout: 30000 });
+console.log(`contacts=${await page.locator(".contact-list li").count()}`);
+
+await page.screenshot({ path: "../../docs/portal-contacts.png" });
 await browser.close();
 
 

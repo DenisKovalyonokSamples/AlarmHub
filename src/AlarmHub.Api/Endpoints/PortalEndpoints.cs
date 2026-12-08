@@ -1,5 +1,6 @@
 using AlarmHub.Api.Domain.Customers;
 using AlarmHub.Api.Domain.Panels;
+using AlarmHub.Api.Domain.Sites;
 using AlarmHub.Api.Infrastructure.Incidents;
 using AlarmHub.Api.Infrastructure.Persistence;
 using AlarmHub.Contracts.Panels;
@@ -39,6 +40,20 @@ internal static class PortalEndpoints
         group.MapGet("/incidents/{incidentId:guid}/timeline", GetIncidentTimelineAsync)
             .WithName("GetPortalIncidentTimeline")
             .WithSummary("Returns the timeline of one of the customer's incidents");
+
+        group.MapGet("/sites/{siteId:guid}/contacts", ListContactsAsync)
+            .WithName("ListPortalSiteContacts")
+            .WithSummary("Lists who receives alerts for one of the customer's sites");
+
+        group.MapPost("/sites/{siteId:guid}/contacts", AddContactAsync)
+            .WithName("AddPortalSiteContact")
+            .WithSummary("Adds a contact to one of the customer's sites")
+            .RequireAuthorization("portal.write");
+
+        group.MapDelete("/sites/{siteId:guid}/contacts/{contactId:guid}", RemoveContactAsync)
+            .WithName("RemovePortalSiteContact")
+            .WithSummary("Removes a contact from one of the customer's sites")
+            .RequireAuthorization("portal.write");
 
         group.MapPost("/panels/{panelId:guid}/arm", (Guid panelId, ClaimsPrincipal user, AlarmHubDbContext db, TimeProvider clock, CancellationToken ct) =>
                 SetArmedStateAsync(panelId, PanelArmedState.Armed, user, db, clock, ct))
@@ -130,6 +145,133 @@ internal static class PortalEndpoints
         return TypedResults.Ok(timeline);
     }
 
+    /// <summary>Lists the alert contacts of one of the customer's sites.</summary>
+    private static async Task<Results<Ok<IReadOnlyCollection<ContactPayload>>, NotFound, ProblemHttpResult>> ListContactsAsync(
+        Guid siteId,
+        ClaimsPrincipal user,
+        AlarmHubDbContext dbContext,
+        CancellationToken cancellationToken)
+    {
+        Guid? customerId = await ResolveCustomerIdAsync(user, dbContext, cancellationToken);
+
+        if (customerId is null)
+        {
+            return TypedResults.Problem(
+                "No customer is linked to this account.",
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        bool ownsSite = await dbContext.Sites
+            .AsNoTracking()
+            .AnyAsync(site => site.Id == siteId && site.CustomerId == customerId, cancellationToken);
+
+        if (!ownsSite)
+        {
+            return TypedResults.NotFound();
+        }
+
+        List<ContactPayload> contacts = await dbContext.SiteContacts
+            .AsNoTracking()
+            .Where(contact => contact.SiteId == siteId)
+            .OrderBy(contact => contact.Name)
+            .Select(contact => new ContactPayload(contact.Id, contact.Name, contact.Email))
+            .ToListAsync(cancellationToken);
+
+        return TypedResults.Ok<IReadOnlyCollection<ContactPayload>>(contacts);
+    }
+
+    /// <summary>Adds a contact to one of the customer's sites.</summary>
+    private static async Task<Results<Created<ContactPayload>, NotFound, BadRequest<string>, Conflict<string>, ProblemHttpResult>> AddContactAsync(
+        Guid siteId,
+        AddContactRequest request,
+        ClaimsPrincipal user,
+        AlarmHubDbContext dbContext,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken)
+    {
+        Guid? customerId = await ResolveCustomerIdAsync(user, dbContext, cancellationToken);
+
+        if (customerId is null)
+        {
+            return TypedResults.Problem(
+                "No customer is linked to this account.",
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        bool ownsSite = await dbContext.Sites
+            .AnyAsync(site => site.Id == siteId && site.CustomerId == customerId, cancellationToken);
+
+        if (!ownsSite)
+        {
+            return TypedResults.NotFound();
+        }
+
+        string email = (request.Email ?? string.Empty).Trim();
+
+        if (!email.Contains('@', StringComparison.Ordinal))
+        {
+            return TypedResults.BadRequest("A valid e-mail address is required.");
+        }
+
+        bool duplicate = await dbContext.SiteContacts
+            .AnyAsync(contact => contact.SiteId == siteId && contact.Email == email, cancellationToken);
+
+        if (duplicate)
+        {
+            return TypedResults.Conflict("That address already receives alerts for this site.");
+        }
+
+        SiteContact contact = SiteContact.Create(siteId, request.Name ?? string.Empty, email, timeProvider.GetUtcNow());
+        dbContext.SiteContacts.Add(contact);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return TypedResults.Created(
+            $"/portal/sites/{siteId}/contacts/{contact.Id}",
+            new ContactPayload(contact.Id, contact.Name, contact.Email));
+    }
+
+    /// <summary>Removes a contact from one of the customer's sites.</summary>
+    private static async Task<Results<NoContent, NotFound, ProblemHttpResult>> RemoveContactAsync(
+        Guid siteId,
+        Guid contactId,
+        ClaimsPrincipal user,
+        AlarmHubDbContext dbContext,
+        CancellationToken cancellationToken)
+    {
+        Guid? customerId = await ResolveCustomerIdAsync(user, dbContext, cancellationToken);
+
+        if (customerId is null)
+        {
+            return TypedResults.Problem(
+                "No customer is linked to this account.",
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        bool ownsSite = await dbContext.Sites
+            .AsNoTracking()
+            .AnyAsync(site => site.Id == siteId && site.CustomerId == customerId, cancellationToken);
+
+        if (!ownsSite)
+        {
+            return TypedResults.NotFound();
+        }
+
+        SiteContact? contact = await dbContext.SiteContacts
+            .SingleOrDefaultAsync(
+                candidate => candidate.Id == contactId && candidate.SiteId == siteId,
+                cancellationToken);
+
+        if (contact is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        dbContext.SiteContacts.Remove(contact);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return TypedResults.NoContent();
+    }
+
     /// <summary>Lists the panels of the signed-in customer with their site.</summary>
     private static async Task<Results<Ok<IReadOnlyCollection<PortalPanelResponse>>, ProblemHttpResult>> ListPanelsAsync(
         ClaimsPrincipal user,
@@ -158,6 +300,7 @@ internal static class PortalEndpoints
             .ThenBy(row => row.panel.SerialNumber)
             .Select(row => new PortalPanelResponse(
                 row.panel.Id,
+                row.panel.SiteId,
                 row.panel.SerialNumber,
                 row.panel.Model,
                 row.panel.Status.ToString(),
@@ -210,6 +353,7 @@ internal static class PortalEndpoints
 
         return TypedResults.Ok(new PortalPanelResponse(
             row.Panel.Id,
+            row.Panel.SiteId,
             row.Panel.SerialNumber,
             row.Panel.Model,
             row.Panel.Status.ToString(),
@@ -245,8 +389,15 @@ internal static class PortalEndpoints
             .SingleOrDefaultAsync(cancellationToken);
     }
 
+    /// <summary>Contact row shown in the portal.</summary>
+    /// <param name="Id">Contact identifier.</param>
+    /// <param name="Name">Display name.</param>
+    /// <param name="Email">Address that receives alerts.</param>
+    internal sealed record ContactPayload(Guid Id, string Name, string Email);
+
     /// <summary>Panel row shown in the portal.</summary>
     /// <param name="Id">Panel identifier.</param>
+    /// <param name="SiteId">Site the panel protects.</param>
     /// <param name="SerialNumber">Manufacturer serial number.</param>
     /// <param name="Model">Hardware model.</param>
     /// <param name="Status">Connectivity state.</param>
@@ -256,6 +407,7 @@ internal static class PortalEndpoints
     /// <param name="Street">Street of the site.</param>
     internal sealed record PortalPanelResponse(
         Guid Id,
+        Guid SiteId,
         string SerialNumber,
         string Model,
         string Status,
@@ -264,3 +416,8 @@ internal static class PortalEndpoints
         string SiteName,
         string Street);
 }
+
+/// <summary>Payload accepted by the portal when adding an alert contact.</summary>
+/// <param name="Name">Display name.</param>
+/// <param name="Email">Address that receives alerts.</param>
+internal sealed record AddContactRequest(string? Name, string? Email);

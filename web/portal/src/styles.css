@@ -222,3 +222,52 @@ header {
   align-items: baseline;
   flex-wrap: wrap;
 }
+
+.contacts {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid #1f2937;
+  padding-top: 10px;
+}
+
+.contact-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.contact-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+button.small {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.contact-form {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.contact-form input {
+  background: #0b1120;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  color: #e2e8f0;
+  padding: 7px 10px;
+  font-size: 13px;
+  min-width: 180px;
+}
+
+.contact-form input:focus {
+  outline: 2px solid #2563eb;
+  outline-offset: 1px;
+}

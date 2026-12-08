@@ -170,6 +170,36 @@ namespace AlarmHub.Api.Infrastructure.Persistence.Migrations
                     b.ToTable("sites", (string)null);
                 });
 
+            modelBuilder.Entity("AlarmHub.Api.Domain.Sites.SiteContact", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("SiteId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SiteId", "Email")
+                        .IsUnique();
+
+                    b.ToTable("site_contacts", (string)null);
+                });
+
             modelBuilder.Entity("AlarmHub.Api.Domain.Panels.AlarmPanel", b =>
                 {
                     b.HasOne("AlarmHub.Api.Domain.Sites.Site", null)
@@ -234,6 +264,15 @@ namespace AlarmHub.Api.Infrastructure.Persistence.Migrations
                         });
 
                     b.Navigation("Address")
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("AlarmHub.Api.Domain.Sites.SiteContact", b =>
+                {
+                    b.HasOne("AlarmHub.Api.Domain.Sites.Site", null)
+                        .WithMany()
+                        .HasForeignKey("SiteId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

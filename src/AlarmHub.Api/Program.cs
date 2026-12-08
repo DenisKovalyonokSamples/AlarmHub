@@ -142,6 +142,7 @@ app.MapHealthChecks("/health/ready");
 app.MapCustomersEndpoints();
 app.MapSitesEndpoints();
 app.MapPanelsEndpoints();
+app.MapSiteContactsEndpoints();
 app.MapPortalEndpoints();
 
 // Service-to-service routes: reachable only inside the platform network, never through the gateway.
