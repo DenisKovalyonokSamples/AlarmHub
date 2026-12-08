@@ -1,4 +1,4 @@
-﻿<Solution>
+<Solution>
   <Folder Name="/src/">
     <Project Path="src/AlarmHub.Api/AlarmHub.Api.csproj" />
     <Project Path="src/AlarmHub.Contracts/AlarmHub.Contracts.csproj" />
@@ -15,4 +15,3 @@
     <Project Path="tests/AlarmHub.UnitTests/AlarmHub.UnitTests.csproj" />
   </Folder>
 </Solution>
-
