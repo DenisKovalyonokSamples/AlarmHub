@@ -6,7 +6,7 @@
     alarm business rules.
   -->
   <PropertyGroup>
-    <RootNamespace>AlarmHub.Shared</RootNamespace>
+    <RootNamespace>AlarmHub.Common</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>

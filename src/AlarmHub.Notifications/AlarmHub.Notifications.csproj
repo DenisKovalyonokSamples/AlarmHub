@@ -28,7 +28,7 @@
     <ProjectReference Include="..\AlarmHub.Contracts\AlarmHub.Contracts.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\AlarmHub.Shared\AlarmHub.Shared.csproj" />
+    <ProjectReference Include="..\AlarmHub.Common\AlarmHub.Common.csproj" />
   </ItemGroup>
 
 </Project>

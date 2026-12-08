@@ -1,4 +1,4 @@
-using AlarmHub.Shared.Configuration;
+using AlarmHub.Common.Configuration;
 using Microsoft.Extensions.Configuration;
 
 namespace AlarmHub.UnitTests.Shared;

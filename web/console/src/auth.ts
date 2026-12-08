@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Sign-in for the operations console.
  *
  * The console is a public client of the identity service: it cannot keep a secret, so it uses the
@@ -11,7 +11,8 @@
  *   3. `completeSignIn()` exchanges the code (plus the verifier) for tokens and clears the URL.
  */
 
-const IDENTITY = import.meta.env.VITE_IDENTITY_URL ?? "http://localhost:5082";
+import { config } from "./config";
+
 const CLIENT_ID = "alarmhub-console-spa";
 const SCOPE = "openid alarms.read alarms.write offline_access";
 const REDIRECT_URI = `${window.location.origin}/auth/callback`;
@@ -52,7 +53,7 @@ export async function startSignIn(returnTo = "/"): Promise<void> {
   sessionStorage.setItem(VERIFIER_KEY, verifier);
   sessionStorage.setItem(STATE_KEY, JSON.stringify({ state, returnTo }));
 
-  const url = new URL(`${IDENTITY}/connect/authorize`);
+  const url = new URL(`${config().identityUrl}/connect/authorize`);
   url.searchParams.set("client_id", CLIENT_ID);
   url.searchParams.set("response_type", "code");
   url.searchParams.set("redirect_uri", REDIRECT_URI);
@@ -124,7 +125,7 @@ async function exchangeCode(): Promise<string | null> {
     code_verifier: verifier
   });
 
-  const response = await fetch(`${IDENTITY}/connect/token`, {
+  const response = await fetch(`${config().identityUrl}/connect/token`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body
@@ -160,3 +161,4 @@ export function logout(): void {
   sessionStorage.removeItem(ACCESS_TOKEN_KEY);
   sessionStorage.removeItem(REFRESH_TOKEN_KEY);
 }
+

@@ -1,5 +1,5 @@
 using AlarmHub.Api.Endpoints;
-using AlarmHub.Shared.Configuration;
+using AlarmHub.Common.Configuration;
 using AlarmHub.Api.Infrastructure.Incidents;
 using AlarmHub.Api.Infrastructure.Panels;
 using AlarmHub.Api.Infrastructure.Persistence;

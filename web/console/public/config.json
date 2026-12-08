@@ -1,0 +1,6 @@
+{
+  "apiBaseUrl": "http://localhost:5080",
+  "processingBaseUrl": "http://localhost:5083",
+  "notificationsBaseUrl": "http://localhost:5084",
+  "identityUrl": "http://localhost:5082"
+}

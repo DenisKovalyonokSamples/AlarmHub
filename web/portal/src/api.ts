@@ -1,6 +1,9 @@
 /** Client for the portal endpoints of the core API. */
 
-const API = import.meta.env.VITE_API_URL ?? "http://localhost:5080";
+import { config } from "./config";
+
+// The address comes from /config.json at runtime.
+const api = () => config().apiBaseUrl;
 
 export type PortalPanel = {
   id: string;
@@ -20,7 +23,7 @@ function authHeaders(token: string): HeadersInit {
 
 /** Lists the panels the signed-in customer owns. */
 export async function listPanels(token: string): Promise<PortalPanel[]> {
-  const response = await fetch(`${API}/portal/panels`, { headers: authHeaders(token) });
+  const response = await fetch(`${api()}/portal/panels`, { headers: authHeaders(token) });
 
   if (!response.ok) {
     throw new Error(`Loading the panels failed with ${response.status}`);
@@ -33,7 +36,7 @@ export async function listPanels(token: string): Promise<PortalPanel[]> {
 export async function setArmedState(token: string, panelId: string, armed: boolean): Promise<PortalPanel> {
   const action = armed ? "arm" : "disarm";
 
-  const response = await fetch(`${API}/portal/panels/${panelId}/${action}`, {
+  const response = await fetch(`${api()}/portal/panels/${panelId}/${action}`, {
     method: "POST",
     headers: authHeaders(token)
   });
@@ -57,7 +60,7 @@ export type PortalIncident = {
 
 /** Lists the incident history of the customer's sites, newest first. */
 export async function listIncidents(token: string): Promise<PortalIncident[]> {
-  const response = await fetch(`${API}/portal/incidents`, { headers: authHeaders(token) });
+  const response = await fetch(`${api()}/portal/incidents`, { headers: authHeaders(token) });
 
   if (!response.ok) {
     throw new Error(`Loading the incident history failed with ${response.status}`);
@@ -74,7 +77,7 @@ export type PortalTimelineEntry = {
 
 /** Loads the timeline of one of the customer's incidents. */
 export async function getTimeline(token: string, incidentId: string): Promise<PortalTimelineEntry[]> {
-  const response = await fetch(`${API}/portal/incidents/${incidentId}/timeline`, {
+  const response = await fetch(`${api()}/portal/incidents/${incidentId}/timeline`, {
     headers: authHeaders(token)
   });
 
@@ -93,7 +96,7 @@ export type PortalContact = {
 
 /** Lists the people who receive alerts for one of the customer's sites. */
 export async function listContacts(token: string, siteId: string): Promise<PortalContact[]> {
-  const response = await fetch(`${API}/portal/sites/${siteId}/contacts`, { headers: authHeaders(token) });
+  const response = await fetch(`${api()}/portal/sites/${siteId}/contacts`, { headers: authHeaders(token) });
 
   if (!response.ok) {
     throw new Error(`Loading the alert contacts failed with ${response.status}`);
@@ -109,7 +112,7 @@ export async function addContact(
   name: string,
   email: string
 ): Promise<PortalContact> {
-  const response = await fetch(`${API}/portal/sites/${siteId}/contacts`, {
+  const response = await fetch(`${api()}/portal/sites/${siteId}/contacts`, {
     method: "POST",
     headers: { ...authHeaders(token), "Content-Type": "application/json" },
     body: JSON.stringify({ name, email })
@@ -128,7 +131,7 @@ export async function addContact(
 
 /** Removes a contact from a site. */
 export async function removeContact(token: string, siteId: string, contactId: string): Promise<void> {
-  const response = await fetch(`${API}/portal/sites/${siteId}/contacts/${contactId}`, {
+  const response = await fetch(`${api()}/portal/sites/${siteId}/contacts/${contactId}`, {
     method: "DELETE",
     headers: authHeaders(token)
   });

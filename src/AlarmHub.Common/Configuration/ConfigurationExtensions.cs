@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Configuration;
 
-namespace AlarmHub.Shared.Configuration;
+namespace AlarmHub.Common.Configuration;
 
 /// <summary>
 /// Reads configuration values that must be present.

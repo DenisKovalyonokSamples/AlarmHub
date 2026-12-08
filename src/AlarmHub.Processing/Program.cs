@@ -1,5 +1,5 @@
 using AlarmHub.Processing.Endpoints;
-using AlarmHub.Shared.Configuration;
+using AlarmHub.Common.Configuration;
 using AlarmHub.Processing.Infrastructure;
 using AlarmHub.Processing.Messaging;
 using Azure.Messaging.ServiceBus;

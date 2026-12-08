@@ -1,6 +1,6 @@
 using AlarmHub.Identity.Endpoints;
 using AlarmHub.Identity.Infrastructure;
-using AlarmHub.Shared.Configuration;
+using AlarmHub.Common.Configuration;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
 using OpenTelemetry.Resources;

@@ -1,13 +1,11 @@
 /** Typed clients for the two services the console talks to. */
 
-// Incidents and their timeline are owned by the processing service.
-const PROCESSING = "http://localhost:5083";
+import { config } from "./config";
 
-// Panels and the demo simulator are owned by the core API.
-const CORE = "http://localhost:5080";
-
-// Delivery history lives in the notifications service.
-const NOTIFICATIONS = "http://localhost:5084";
+// Addresses come from /config.json at runtime; the module keeps no hardcoded host.
+const processingUrl = () => config().processingBaseUrl;
+const coreUrl = () => config().apiBaseUrl;
+const notificationsUrl = () => config().notificationsBaseUrl;
 
 export type Incident = {
   id: string;
@@ -42,7 +40,7 @@ function authHeaders(token: string): HeadersInit {
 
 /** Loads incidents, newest first, optionally filtered by status. */
 export async function listIncidents(token: string, status?: string): Promise<Incident[]> {
-  const url = new URL(`${PROCESSING}/api/incidents`);
+  const url = new URL(`${processingUrl()}/api/incidents`);
   url.searchParams.set("take", "50");
 
   if (status) {
@@ -60,7 +58,7 @@ export async function listIncidents(token: string, status?: string): Promise<Inc
 
 /** Acknowledges one incident; the API answers 409 when it was already acknowledged. */
 export async function acknowledgeIncident(token: string, id: string): Promise<Incident> {
-  const response = await fetch(`${PROCESSING}/api/incidents/${id}/acknowledge`, {
+  const response = await fetch(`${processingUrl()}/api/incidents/${id}/acknowledge`, {
     method: "POST",
     headers: authHeaders(token)
   });
@@ -74,7 +72,7 @@ export async function acknowledgeIncident(token: string, id: string): Promise<In
 
 /** Closes a resolved incident; only acknowledged incidents can be closed. */
 export async function closeIncident(token: string, id: string): Promise<Incident> {
-  const response = await fetch(`${PROCESSING}/api/incidents/${id}/close`, {
+  const response = await fetch(`${processingUrl()}/api/incidents/${id}/close`, {
     method: "POST",
     headers: authHeaders(token)
   });
@@ -88,7 +86,7 @@ export async function closeIncident(token: string, id: string): Promise<Incident
 
 /** Loads the timeline of one incident (device event, opening, acknowledgement). */
 export async function getTimeline(token: string, id: string): Promise<TimelineEntry[]> {
-  const response = await fetch(`${PROCESSING}/api/incidents/${id}/timeline`, {
+  const response = await fetch(`${processingUrl()}/api/incidents/${id}/timeline`, {
     headers: authHeaders(token)
   });
 
@@ -101,7 +99,7 @@ export async function getTimeline(token: string, id: string): Promise<TimelineEn
 
 /** Lists panels so the operator can simulate telemetry for one of them. */
 export async function listPanels(token: string, siteId?: string): Promise<Panel[]> {
-  const url = new URL(`${CORE}/api/panels`);
+  const url = new URL(`${coreUrl()}/api/panels`);
   url.searchParams.set("take", "50");
 
   if (siteId) {
@@ -119,7 +117,7 @@ export async function listPanels(token: string, siteId?: string): Promise<Panel[
 
 /** Lists customers, newest first. */
 export async function listCustomers(token: string): Promise<Customer[]> {
-  const response = await fetch(`${CORE}/api/customers?take=50`, { headers: authHeaders(token) });
+  const response = await fetch(`${coreUrl()}/api/customers?take=50`, { headers: authHeaders(token) });
 
   if (!response.ok) {
     throw new Error(`Listing customers failed with ${response.status}`);
@@ -130,7 +128,7 @@ export async function listCustomers(token: string): Promise<Customer[]> {
 
 /** Lists sites, optionally limited to one customer. */
 export async function listSites(token: string, customerId?: string): Promise<Site[]> {
-  const url = new URL(`${CORE}/api/sites`);
+  const url = new URL(`${coreUrl()}/api/sites`);
   url.searchParams.set("take", "50");
 
   if (customerId) {
@@ -148,7 +146,7 @@ export async function listSites(token: string, customerId?: string): Promise<Sit
 
 /** Asks the API to fabricate one alarm for the panel; ingest queues it like real hardware. */
 export async function simulateAlarm(token: string, panelId: string): Promise<{ eventId: string; status: string }> {
-  const response = await fetch(`${CORE}/api/panels/${panelId}/simulate-alarm`, {
+  const response = await fetch(`${coreUrl()}/api/panels/${panelId}/simulate-alarm`, {
     method: "POST",
     headers: authHeaders(token)
   });
@@ -184,7 +182,7 @@ export type RegisteredPanel = {
 
 /** Creates a customer (the account that owns sites and panels). */
 export async function createCustomer(token: string, name: string, email: string): Promise<Customer> {
-  const response = await fetch(`${CORE}/api/customers`, {
+  const response = await fetch(`${coreUrl()}/api/customers`, {
     method: "POST",
     headers: { ...authHeaders(token), "Content-Type": "application/json" },
     body: JSON.stringify({ name, email })
@@ -210,7 +208,7 @@ export async function createSite(
     timeZoneId: string;
   }
 ): Promise<Site> {
-  const response = await fetch(`${CORE}/api/sites`, {
+  const response = await fetch(`${coreUrl()}/api/sites`, {
     method: "POST",
     headers: { ...authHeaders(token), "Content-Type": "application/json" },
     body: JSON.stringify(site)
@@ -230,7 +228,7 @@ export async function createPanel(
   serialNumber: string,
   model: string
 ): Promise<RegisteredPanel> {
-  const response = await fetch(`${CORE}/api/panels`, {
+  const response = await fetch(`${coreUrl()}/api/panels`, {
     method: "POST",
     headers: { ...authHeaders(token), "Content-Type": "application/json" },
     body: JSON.stringify({ siteId, serialNumber, model })
@@ -259,7 +257,7 @@ export type Notification = {
 
 /** Loads the delivery history, newest first. */
 export async function listNotifications(token: string, status?: string): Promise<Notification[]> {
-  const url = new URL(`${NOTIFICATIONS}/api/notifications`);
+  const url = new URL(`${notificationsUrl()}/api/notifications`);
   url.searchParams.set("take", "50");
 
   if (status) {
@@ -277,7 +275,7 @@ export async function listNotifications(token: string, status?: string): Promise
 
 /** Redelivers a failed notification; the API answers 409 when it was already sent. */
 export async function retryNotification(token: string, id: string): Promise<Notification> {
-  const response = await fetch(`${NOTIFICATIONS}/api/notifications/${id}/retry`, {
+  const response = await fetch(`${notificationsUrl()}/api/notifications/${id}/retry`, {
     method: "POST",
     headers: authHeaders(token)
   });
@@ -308,7 +306,7 @@ export type IncidentMetrics = {
 
 /** Service levels for the operations overview. */
 export async function getIncidentMetrics(token: string): Promise<IncidentMetrics> {
-  const response = await fetch(`${PROCESSING}/api/incidents/metrics`, {
+  const response = await fetch(`${processingUrl()}/api/incidents/metrics`, {
     headers: authHeaders(token)
   });
 
@@ -345,7 +343,7 @@ export const SENSOR_TYPES = ["Contact", "Motion", "GlassBreak", "Smoke", "WaterL
 
 /** Loads one panel with the zones wired to it. */
 export async function getPanelDetails(token: string, panelId: string): Promise<PanelDetails> {
-  const response = await fetch(`${CORE}/api/panels/${panelId}`, { headers: authHeaders(token) });
+  const response = await fetch(`${coreUrl()}/api/panels/${panelId}`, { headers: authHeaders(token) });
 
   if (!response.ok) {
     throw new Error(`Loading the panel failed with ${response.status}`);
@@ -362,7 +360,7 @@ export async function addSensor(
   type: string,
   name: string
 ): Promise<Sensor> {
-  const response = await fetch(`${CORE}/api/panels/${panelId}/sensors`, {
+  const response = await fetch(`${coreUrl()}/api/panels/${panelId}/sensors`, {
     method: "POST",
     headers: { ...authHeaders(token), "Content-Type": "application/json" },
     body: JSON.stringify({ zoneNumber, type, name })
@@ -386,7 +384,7 @@ export async function disarmPanel(token: string, panelId: string): Promise<Panel
 }
 
 async function setArmedState(token: string, panelId: string, action: "arm" | "disarm"): Promise<Panel> {
-  const response = await fetch(`${CORE}/api/panels/${panelId}/${action}`, {
+  const response = await fetch(`${coreUrl()}/api/panels/${panelId}/${action}`, {
     method: "POST",
     headers: authHeaders(token)
   });

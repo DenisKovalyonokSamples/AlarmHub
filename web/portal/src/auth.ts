@@ -5,7 +5,9 @@
  * customer token can never reach the operations endpoints.
  */
 
-const IDENTITY = import.meta.env.VITE_IDENTITY_URL ?? "http://localhost:5082";
+import { config } from "./config";
+
+// The address comes from /config.json at runtime.
 const CLIENT_ID = "alarmhub-portal-spa";
 const REDIRECT_URI = `${window.location.origin}/auth/callback`;
 const SCOPE = "portal.read portal.write offline_access";
@@ -38,7 +40,7 @@ export async function startSignIn(): Promise<void> {
   sessionStorage.setItem(VERIFIER_KEY, verifier);
   sessionStorage.setItem(STATE_KEY, JSON.stringify({ state, returnTo: "/" }));
 
-  const url = new URL(`${IDENTITY}/connect/authorize`);
+  const url = new URL(`${config().identityUrl}/connect/authorize`);
   url.searchParams.set("client_id", CLIENT_ID);
   url.searchParams.set("response_type", "code");
   url.searchParams.set("redirect_uri", REDIRECT_URI);
@@ -84,7 +86,7 @@ async function exchangeCode(): Promise<boolean> {
     throw new Error("The sign-in response did not match this session. Start again.");
   }
 
-  const response = await fetch(`${IDENTITY}/connect/token`, {
+  const response = await fetch(`${config().identityUrl}/connect/token`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({

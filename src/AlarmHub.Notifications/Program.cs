@@ -1,5 +1,5 @@
 using AlarmHub.Notifications.Endpoints;
-using AlarmHub.Shared.Configuration;
+using AlarmHub.Common.Configuration;
 using AlarmHub.Notifications.Infrastructure;
 using AlarmHub.Notifications.Messaging;
 using AlarmHub.Notifications.Notifications;

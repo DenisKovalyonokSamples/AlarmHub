@@ -238,6 +238,12 @@ message that names it.
 `scripts/dev/get-token.ps1` and the compose file use the same keys, so a local run and a container run
 differ only in values.
 
+The two browser applications follow the same rule: `web/console/public/config.json` and
+`web/portal/public/config.json` hold the API, processing, notifications and identity addresses. The
+bundle is built once and loads the file before the first render, so the same artifacts serve local,
+staging and customer deployments. Edit the file after `npm run build` and reload the page — no
+rebuild, no code change.
+
 ## Migrations
 
 Development applies migrations at startup so `run-local.ps1` works on a clean machine. Production

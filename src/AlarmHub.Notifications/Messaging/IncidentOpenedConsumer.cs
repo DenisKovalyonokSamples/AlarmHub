@@ -1,5 +1,5 @@
 using System.Text.Json;
-using AlarmHub.Shared.Configuration;
+using AlarmHub.Common.Configuration;
 using AlarmHub.Contracts.Incidents;
 using AlarmHub.Notifications.Domain;
 using AlarmHub.Notifications.Infrastructure;
@@ -35,35 +35,32 @@ public sealed partial class IncidentOpenedConsumer(
     ILogger<IncidentOpenedConsumer> logger)
     : IHostedService
 {
-    /// <inheritdoc />
-    public Task StartAsync(CancellationToken cancellationToken) => RunAsync(cancellationToken);
+    // StartAsync must return: awaiting the consumer loop here keeps the host from ever starting
+    // Kestrel, which would leave the delivery history endpoint unreachable.
+    private Task? _consumerLoop;
 
     /// <inheritdoc />
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
-    /// <summary>Consumes incident messages until the host stops.</summary>
-    /// <param name="stoppingToken">Cancellation token.</param>
-    private async Task RunAsync(CancellationToken stoppingToken)
+    public async Task StartAsync(CancellationToken cancellationToken)
     {
         processor.ProcessMessageAsync += HandleMessageAsync;
         processor.ProcessErrorAsync += HandleErrorAsync;
 
-        await processor.StartProcessingAsync(stoppingToken);
+        await processor.StartProcessingAsync(cancellationToken);
 
         NotificationsLog.ConsumerStarted(logger, processor.EntityPath);
 
-        try
+        _consumerLoop = Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        await processor.StopProcessingAsync(cancellationToken);
+        await processor.DisposeAsync();
+
+        if (_consumerLoop is not null)
         {
-            await Task.Delay(Timeout.Infinite, stoppingToken);
-        }
-        catch (OperationCanceledException)
-        {
-            // Normal shutdown.
-        }
-        finally
-        {
-            await processor.StopProcessingAsync(CancellationToken.None);
-            await processor.DisposeAsync();
+            await _consumerLoop;
         }
     }
 
