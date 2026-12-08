@@ -48,6 +48,14 @@ internal static class IncidentsEndpoints
         app.MapGet("/internal/incidents", InternalListAsync)
             .ExcludeFromDescription();
 
+        // The API needs the site of one incident before it may show the customer its timeline; the
+        // response is the same shape as the public one so both callers stay in sync.
+        app.MapGet("/internal/incidents/{id:guid}", InternalGetAsync)
+            .ExcludeFromDescription();
+
+        app.MapGet("/internal/incidents/{id:guid}/timeline", InternalTimelineAsync)
+            .ExcludeFromDescription();
+
         // Service levels for the operations overview: how fast the team reacts and closes.
         group.MapGet("/metrics", MetricsAsync)
             .WithName("GetIncidentMetrics")
@@ -149,6 +157,28 @@ internal static class IncidentsEndpoints
             .ToListAsync(cancellationToken);
 
         return TypedResults.Ok<IReadOnlyCollection<IncidentResponse>>(incidents);
+    }
+
+    /// <summary>Returns one incident for service-to-service callers.</summary>
+    private static async Task<Results<Ok<IncidentResponse>, NotFound>> InternalGetAsync(
+        Guid id,
+        ProcessingDbContext dbContext,
+        CancellationToken cancellationToken)
+    {
+        Incident? incident = await dbContext.Incidents
+            .AsNoTracking()
+            .SingleOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
+
+        return incident is null ? TypedResults.NotFound() : TypedResults.Ok(Map(incident));
+    }
+
+    /// <summary>Returns the timeline of one incident for service-to-service callers.</summary>
+    private static async Task<Results<Ok<IReadOnlyCollection<TimelineEntry>>, NotFound>> InternalTimelineAsync(
+        Guid id,
+        ProcessingDbContext dbContext,
+        CancellationToken cancellationToken)
+    {
+        return await TimelineForIncidentAsync(id, dbContext, cancellationToken);
     }
 
     /// <summary>Returns a single incident.</summary>
@@ -327,7 +357,16 @@ internal static class IncidentsEndpoints
     /// shows today. When the processing pipeline starts persisting raw device events, they are added
     /// here without changing the response contract.
     /// </remarks>
-    private static async Task<Results<Ok<IReadOnlyCollection<TimelineEntry>>, NotFound>> TimelineAsync(
+    private static Task<Results<Ok<IReadOnlyCollection<TimelineEntry>>, NotFound>> TimelineAsync(
+        Guid id,
+        ProcessingDbContext dbContext,
+        CancellationToken cancellationToken)
+    {
+        return TimelineForIncidentAsync(id, dbContext, cancellationToken);
+    }
+
+    /// <summary>Builds the timeline entries for one incident, or 404 when it does not exist.</summary>
+    private static async Task<Results<Ok<IReadOnlyCollection<TimelineEntry>>, NotFound>> TimelineForIncidentAsync(
         Guid id,
         ProcessingDbContext dbContext,
         CancellationToken cancellationToken)

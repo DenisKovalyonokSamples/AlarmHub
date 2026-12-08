@@ -64,3 +64,22 @@ export async function listIncidents(token: string): Promise<PortalIncident[]> {
 
   return (await response.json()) as PortalIncident[];
 }
+
+export type PortalTimelineEntry = {
+  at: string;
+  kind: string;
+  description: string;
+};
+
+/** Loads the timeline of one of the customer's incidents. */
+export async function getTimeline(token: string, incidentId: string): Promise<PortalTimelineEntry[]> {
+  const response = await fetch(`${API}/portal/incidents/${incidentId}/timeline`, {
+    headers: authHeaders(token)
+  });
+
+  if (!response.ok) {
+    throw new Error(`Loading the incident timeline failed with ${response.status}`);
+  }
+
+  return (await response.json()) as PortalTimelineEntry[];
+}

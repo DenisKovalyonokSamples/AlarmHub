@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { listIncidents, listPanels, setArmedState, type PortalIncident, type PortalPanel } from "./api";
+import {
+  getTimeline,
+  listIncidents,
+  listPanels,
+  setArmedState,
+  type PortalIncident,
+  type PortalPanel,
+  type PortalTimelineEntry
+} from "./api";
 import { completeSignIn, getToken, signOut, startSignIn } from "./auth";
 
 /**
@@ -12,6 +20,8 @@ export function App() {
   const [token, setToken] = useState<string | null>(getToken());
   const [panels, setPanels] = useState<PortalPanel[]>([]);
   const [incidents, setIncidents] = useState<PortalIncident[]>([]);
+  const [expandedIncident, setExpandedIncident] = useState<string | null>(null);
+  const [timeline, setTimeline] = useState<PortalTimelineEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -63,6 +73,43 @@ export function App() {
       void load(token);
     }
   }, [token, load]);
+
+  // The history polls itself: an alarm that just travelled through the pipeline should appear without
+  // the customer reloading the page.
+  useEffect(() => {
+    if (!token) {
+      return;
+    }
+
+    const timer = setInterval(() => {
+      void listIncidents(token).then(setIncidents).catch(() => undefined);
+    }, 10000);
+
+    return () => clearInterval(timer);
+  }, [token]);
+
+  /** Opens the timeline of an incident; selecting it again closes the panel. */
+  async function toggleIncident(incident: PortalIncident) {
+    if (!token) {
+      return;
+    }
+
+    if (expandedIncident === incident.id) {
+      setExpandedIncident(null);
+      setTimeline([]);
+      return;
+    }
+
+    setExpandedIncident(incident.id);
+    setError(null);
+
+    try {
+      setTimeline(await getTimeline(token, incident.id));
+    } catch (caught) {
+      setTimeline([]);
+      setError(caught instanceof Error ? caught.message : "Loading the incident timeline failed");
+    }
+  }
 
   async function toggle(panel: PortalPanel) {
     if (!token) {
@@ -145,10 +192,26 @@ export function App() {
         <ul className="incidents">
           {incidents.map((incident) => (
             <li key={incident.id} className={`incident severity-${incident.severity.toLowerCase()}`}>
-              <span className="badge">{incident.severity}</span>
-              <strong>{incident.title}</strong>
-              <span className="muted">{new Date(incident.openedAt).toLocaleString()}</span>
-              <span className="badge">{incident.status}</span>
+              <button className="incident-head" onClick={() => void toggleIncident(incident)}>
+                <span className="badge">{incident.severity}</span>
+                <strong>{incident.title}</strong>
+                <span className="muted">{new Date(incident.openedAt).toLocaleString()}</span>
+                <span className="badge">{incident.status}</span>
+                <span className="chevron">{expandedIncident === incident.id ? "▾" : "▸"}</span>
+              </button>
+
+              {expandedIncident === incident.id && (
+                <ol className="timeline">
+                  {timeline.map((entry) => (
+                    <li key={`${entry.kind}-${entry.at}`}>
+                      <span className="muted">{new Date(entry.at).toLocaleString()}</span>
+                      <span className="badge">{entry.kind}</span>
+                      <span>{entry.description}</span>
+                    </li>
+                  ))}
+                  {timeline.length === 0 && <li className="muted">No timeline entries.</li>}
+                </ol>
+              )}
             </li>
           ))}
         </ul>

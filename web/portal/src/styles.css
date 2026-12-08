@@ -182,3 +182,43 @@ header {
 .incident.severity-warning {
   border-left-color: #d97706;
 }
+
+.incident {
+  display: grid;
+  gap: 8px;
+}
+
+.incident-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  font-weight: inherit;
+}
+
+.chevron {
+  color: #64748b;
+}
+
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 8px 0 0;
+  border-top: 1px solid #1f2937;
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.timeline li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}

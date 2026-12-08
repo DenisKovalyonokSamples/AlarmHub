@@ -36,6 +36,10 @@ internal static class PortalEndpoints
             .WithName("ListPortalIncidents")
             .WithSummary("Lists the incident history of the customer's sites");
 
+        group.MapGet("/incidents/{incidentId:guid}/timeline", GetIncidentTimelineAsync)
+            .WithName("GetPortalIncidentTimeline")
+            .WithSummary("Returns the timeline of one of the customer's incidents");
+
         group.MapPost("/panels/{panelId:guid}/arm", (Guid panelId, ClaimsPrincipal user, AlarmHubDbContext db, TimeProvider clock, CancellationToken ct) =>
                 SetArmedStateAsync(panelId, PanelArmedState.Armed, user, db, clock, ct))
             .WithName("ArmPortalPanel")
@@ -77,6 +81,53 @@ internal static class PortalEndpoints
             await incidentDirectory.ListForSitesAsync(siteIds, take: 20, cancellationToken);
 
         return TypedResults.Ok(incidents);
+    }
+
+    /// <summary>
+    /// Returns the timeline of one incident, but only when it happened at one of the customer's sites.
+    /// </summary>
+    /// <remarks>
+    /// The ownership check and the lookup share one 404: an incident of another customer must be
+    /// indistinguishable from one that does not exist.
+    /// </remarks>
+    private static async Task<Results<Ok<IReadOnlyCollection<IncidentTimelineEntry>>, NotFound, ProblemHttpResult>> GetIncidentTimelineAsync(
+        Guid incidentId,
+        ClaimsPrincipal user,
+        AlarmHubDbContext dbContext,
+        IIncidentDirectory incidentDirectory,
+        CancellationToken cancellationToken)
+    {
+        Guid? customerId = await ResolveCustomerIdAsync(user, dbContext, cancellationToken);
+
+        if (customerId is null)
+        {
+            return TypedResults.Problem(
+                "No customer is linked to this account.",
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        IncidentSummary? incident = await incidentDirectory.GetAsync(incidentId, cancellationToken);
+
+        if (incident is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        bool ownsIncident = await dbContext.Sites
+            .AsNoTracking()
+            .AnyAsync(
+                site => site.Id == incident.SiteId && site.CustomerId == customerId,
+                cancellationToken);
+
+        if (!ownsIncident)
+        {
+            return TypedResults.NotFound();
+        }
+
+        IReadOnlyCollection<IncidentTimelineEntry> timeline =
+            await incidentDirectory.GetTimelineAsync(incidentId, cancellationToken);
+
+        return TypedResults.Ok(timeline);
     }
 
     /// <summary>Lists the panels of the signed-in customer with their site.</summary>

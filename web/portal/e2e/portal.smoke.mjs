@@ -1,8 +1,9 @@
-﻿// End-to-end smoke of the customer portal: seed a customer with one panel through the API, sign in
-// through the identity host, arm the panel from the portal and keep a screenshot for the README.
+﻿// End-to-end smoke of the customer portal: seed a customer with a panel, push one alarm through the
+// real ingest pipeline, then sign in, arm the panel and open the incident timeline.
 import { chromium } from "playwright";
 
 const API = "http://localhost:5080";
+const INGEST = "http://localhost:5081";
 const IDENTITY = "http://localhost:5082";
 const PORTAL = "http://localhost:5174";
 
@@ -54,7 +55,31 @@ async function seed() {
     timeZoneId: "Europe/Madrid"
   });
 
-  await post("/api/panels", { siteId: site.id, serialNumber: `PORTAL-${Date.now()}`, model: "SectorPro 4G" });
+  const panel = await post("/api/panels", {
+    siteId: site.id,
+    serialNumber: `PORTAL-${Date.now()}`,
+    model: "SectorPro 4G"
+  });
+
+  // One real alarm through ingest -> broker -> processing, so the portal has history to show.
+  const event = {
+    eventId: crypto.randomUUID(),
+    panelId: panel.id,
+    occurredAt: new Date().toISOString(),
+    type: "AlarmTriggered",
+    sequenceNumber: 1,
+    payload: { zone: "1" }
+  };
+
+  const ingestResponse = await fetch(`${INGEST}/device-events`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Panel-Key": panel.apiKey },
+    body: JSON.stringify(event)
+  });
+
+  if (!ingestResponse.ok) {
+    throw new Error(`Ingest failed with ${ingestResponse.status}`);
+  }
 }
 
 await seed();
@@ -83,14 +108,27 @@ await page.waitForURL(/\/auth\/callback/, { timeout: 30000 });
 await page.waitForSelector(".panel", { timeout: 30000 });
 console.log(`panels=${await page.locator(".panel").count()}`);
 
-// The history is secondary but must render for the customer as well.
-await page.waitForSelector(".history", { timeout: 20000 });
+// The alarm travels through the broker; the history appears once processing stored the incident.
+await page.waitForFunction(
+  () => document.querySelectorAll(".history .incident").length > 0,
+  undefined,
+  { timeout: 90000, polling: 1000 }
+);
 console.log(`history items=${await page.locator(".history .incident").count()}`);
 
 await page.getByRole("button", { name: "Arm", exact: true }).first().click();
 await page.waitForSelector(".badge.armed-armed", { timeout: 30000 });
 console.log(await page.locator(".panel-meta").first().innerText());
 
-await page.screenshot({ path: "../../docs/portal-armed.png" });
+// Expanding the incident proves the customer sees the same timeline the operators do.
+await page.locator(".history .incident-head").first().click();
+
+// Entries carry a kind badge; the placeholder row does not, so wait for a real entry.
+await page.waitForSelector(".history .timeline .badge", { timeout: 30000 });
+console.log(`timeline entries=${await page.locator(".history .timeline li").count()}`);
+console.log(`page errors=${(await page.locator(".error").allInnerTexts()).join(" | ")}`);
+
+await page.screenshot({ path: "../../docs/portal-history.png" });
 await browser.close();
+
 

@@ -25,7 +25,29 @@ public interface IIncidentDirectory
         IReadOnlyCollection<Guid> siteIds,
         int take,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Returns one incident, or null when it does not exist.
+    /// </summary>
+    /// <param name="incidentId">Incident identifier.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    Task<IncidentSummary?> GetAsync(Guid incidentId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Returns the timeline of one incident, oldest first.
+    /// </summary>
+    /// <param name="incidentId">Incident identifier.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    Task<IReadOnlyCollection<IncidentTimelineEntry>> GetTimelineAsync(
+        Guid incidentId,
+        CancellationToken cancellationToken);
 }
+
+/// <summary>One entry of an incident timeline.</summary>
+/// <param name="At">Moment of the event.</param>
+/// <param name="Kind">Machine-readable kind (device-event, opened, acknowledged, closed).</param>
+/// <param name="Description">Operator-facing description.</param>
+public sealed record IncidentTimelineEntry(DateTimeOffset At, string Kind, string Description);
 
 /// <summary>Incident row shown to a customer.</summary>
 /// <param name="Id">Incident identifier.</param>
@@ -87,6 +109,58 @@ public sealed class HttpIncidentDirectory(HttpClient httpClient) : IIncidentDire
                 item.ClosedAt))
             .ToList();
     }
+
+    /// <inheritdoc />
+    public async Task<IncidentSummary?> GetAsync(Guid incidentId, CancellationToken cancellationToken)
+    {
+        using HttpResponseMessage response = await httpClient.GetAsync($"/internal/incidents/{incidentId}", cancellationToken);
+
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+
+        IncidentPayload? payload = await response.Content.ReadFromJsonAsync<IncidentPayload>(cancellationToken);
+
+        return payload is null
+            ? null
+            : new IncidentSummary(
+                payload.Id,
+                payload.SiteId,
+                payload.Severity,
+                payload.Status,
+                payload.Title,
+                payload.OpenedAt,
+                payload.ClosedAt);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyCollection<IncidentTimelineEntry>> GetTimelineAsync(
+        Guid incidentId,
+        CancellationToken cancellationToken)
+    {
+        using HttpResponseMessage response = await httpClient
+            .GetAsync($"/internal/incidents/{incidentId}/timeline", cancellationToken);
+
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return [];
+        }
+
+        response.EnsureSuccessStatusCode();
+
+        TimelinePayload[]? payload = await response.Content
+            .ReadFromJsonAsync<TimelinePayload[]>(cancellationToken);
+
+        return payload is null
+            ? []
+            : payload.Select(item => new IncidentTimelineEntry(item.At, item.Kind, item.Description)).ToList();
+    }
+
+    /// <summary>Timeline entry as serialised by the processing service.</summary>
+    private sealed record TimelinePayload(DateTimeOffset At, string Kind, string Description);
 
     /// <summary>Shape returned by the processing service.</summary>
     private sealed record IncidentPayload(
