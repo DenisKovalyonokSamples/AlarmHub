@@ -29,6 +29,21 @@ internal static class SitesEndpoints
             .Produces<IReadOnlyCollection<SiteResponse>>()
             .RequireAuthorization("alarms.read");
 
+        group.MapPut("/{siteId:guid}/quiet-hours", SetQuietHoursAsync)
+            .WithName("SetSiteQuietHours")
+            .WithSummary("Sets the window during which only alarms reach the contacts")
+            .Produces<QuietHoursResponse>()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesValidationProblem()
+            .RequireAuthorization("alarms.write");
+
+        group.MapDelete("/{siteId:guid}/quiet-hours", ClearQuietHoursAsync)
+            .WithName("ClearSiteQuietHours")
+            .WithSummary("Removes the quiet-hours window")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .RequireAuthorization("alarms.write");
+
         group.MapGet("/{id:guid}", GetSiteAsync)
             .WithName("GetSite")
             .WithSummary("Returns a site with its panels")
@@ -77,6 +92,62 @@ internal static class SitesEndpoints
             site.TimeZoneId);
 
         return TypedResults.Created($"/api/sites/{site.Id}", response);
+    }
+
+    /// <summary>Sets the quiet-hours window of a site.</summary>
+    private static async Task<Results<Ok<QuietHoursResponse>, NotFound, ValidationProblem>> SetQuietHoursAsync(
+        Guid siteId,
+        SetQuietHoursRequest request,
+        AlarmHubDbContext dbContext,
+        CancellationToken cancellationToken)
+    {
+        Site? site = await dbContext.Sites.SingleOrDefaultAsync(candidate => candidate.Id == siteId, cancellationToken);
+
+        if (site is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (!TimeOnly.TryParse(request.Start, out TimeOnly start) || !TimeOnly.TryParse(request.End, out TimeOnly end))
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["quietHours"] = ["Start and end must be times such as 23:00 and 07:00."]
+            });
+        }
+
+        if (start == end)
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["quietHours"] = ["A quiet window must have a length."]
+            });
+        }
+
+        QuietHours quietHours = QuietHours.Create(start, end);
+        site.SetQuietHours(quietHours);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return TypedResults.Ok(new QuietHoursResponse(quietHours.Start, quietHours.End));
+    }
+
+    /// <summary>Removes the quiet-hours window of a site.</summary>
+    private static async Task<Results<NoContent, NotFound>> ClearQuietHoursAsync(
+        Guid siteId,
+        AlarmHubDbContext dbContext,
+        CancellationToken cancellationToken)
+    {
+        Site? site = await dbContext.Sites.SingleOrDefaultAsync(candidate => candidate.Id == siteId, cancellationToken);
+
+        if (site is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        site.SetQuietHours(null);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return TypedResults.NoContent();
     }
 
     /// <summary>Lists sites, newest first, optionally filtered by customer.</summary>
@@ -154,7 +225,12 @@ internal static class SitesEndpoints
                     panel.Model,
                     panel.Status.ToString(),
                     panel.LastSeenAt))
-                .ToList());
+                .ToList(),
+            site.QuietHours is null
+                ? null
+                : new QuietHoursView(
+                    site.QuietHours.Start.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+                    site.QuietHours.End.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)));
 
         return TypedResults.Ok(response);
     }
@@ -177,6 +253,11 @@ internal static class SitesEndpoints
         string Address,
         string TimeZoneId);
 
+    /// <summary>Quiet-hours window as returned to clients, or null when the site is always awake.</summary>
+    /// <param name="Start">Window start, <c>HH:mm</c>.</param>
+    /// <param name="End">Window end, <c>HH:mm</c>.</param>
+    internal sealed record QuietHoursView(string Start, string End);
+
     /// <summary>Site representation with its panels.</summary>
     internal sealed record SiteDetailsResponse(
         Guid Id,
@@ -184,7 +265,8 @@ internal static class SitesEndpoints
         string Name,
         string Address,
         string TimeZoneId,
-        IReadOnlyCollection<PanelSummaryResponse> Panels);
+        IReadOnlyCollection<PanelSummaryResponse> Panels,
+        QuietHoursView? QuietHours);
 
     /// <summary>Panel summary embedded in site responses.</summary>
     internal sealed record PanelSummaryResponse(
@@ -194,3 +276,13 @@ internal static class SitesEndpoints
         string Status,
         DateTimeOffset? LastSeenAt);
 }
+
+/// <summary>Payload accepted by <c>PUT /api/sites/{siteId}/quiet-hours</c>.</summary>
+/// <param name="Start">Window start, for example <c>23:00</c>.</param>
+/// <param name="End">Window end, for example <c>07:00</c>.</param>
+internal sealed record SetQuietHoursRequest(string? Start, string? End);
+
+/// <summary>Quiet-hours window returned by the API.</summary>
+/// <param name="Start">Window start.</param>
+/// <param name="End">Window end.</param>
+internal sealed record QuietHoursResponse(TimeOnly Start, TimeOnly End);

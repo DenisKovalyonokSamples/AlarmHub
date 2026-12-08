@@ -263,8 +263,31 @@ namespace AlarmHub.Api.Infrastructure.Persistence.Migrations
                                 .HasForeignKey("SiteId");
                         });
 
+                    b.OwnsOne("AlarmHub.Api.Domain.Sites.QuietHours", "QuietHours", b1 =>
+                        {
+                            b1.Property<Guid>("SiteId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<TimeOnly>("End")
+                                .HasColumnType("time without time zone")
+                                .HasColumnName("QuietHours_End");
+
+                            b1.Property<TimeOnly>("Start")
+                                .HasColumnType("time without time zone")
+                                .HasColumnName("QuietHours_Start");
+
+                            b1.HasKey("SiteId");
+
+                            b1.ToTable("sites");
+
+                            b1.WithOwner()
+                                .HasForeignKey("SiteId");
+                        });
+
                     b.Navigation("Address")
                         .IsRequired();
+
+                    b.Navigation("QuietHours");
                 });
 
             modelBuilder.Entity("AlarmHub.Api.Domain.Sites.SiteContact", b =>

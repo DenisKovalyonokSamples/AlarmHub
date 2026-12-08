@@ -142,6 +142,16 @@ A panel that stops sending heartbeats is switched to **offline** after 15 minute
 for an alarm company. The sweep runs every minute in the API service and the console shows the result
 next to the panel.
 
+### Quiet hours
+
+A site can carry a quiet window (`PUT /api/sites/{id}/quiet-hours` with `23:00` and `07:00`, in the
+site's own time zone). Inside the window only alarm-severity incidents may wake the contacts; the rest
+stays in the queue for the morning. The window wraps around midnight, and a zero-length window is
+refused rather than silently meaning "quiet all day".
+
+The API stores and returns the window today; teaching the notification service to honour it is the
+next step on the roadmap.
+
 Arming decides what an alarm is: zone activity on an **armed** panel opens an incident, the same
 activity on a **disarmed** panel is stored with the raw telemetry but does not page anyone. Panels
 report the state through their own telemetry (`Armed` / `Disarmed` events) and an operator can change

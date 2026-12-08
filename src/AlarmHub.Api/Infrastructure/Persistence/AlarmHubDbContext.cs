@@ -59,6 +59,14 @@ public sealed class AlarmHubDbContext(DbContextOptions<AlarmHubDbContext> option
             entity.Property(site => site.Name).HasMaxLength(200).IsRequired();
             entity.Property(site => site.TimeZoneId).HasMaxLength(64).IsRequired();
 
+            // Quiet hours are an optional owned type: two time columns plus the flag are enough, and
+            // null means "notify around the clock".
+            entity.OwnsOne(site => site.QuietHours, quiet =>
+            {
+                quiet.Property(hours => hours.Start).HasColumnName("QuietHours_Start");
+                quiet.Property(hours => hours.End).HasColumnName("QuietHours_End");
+            });
+
             // The address has no identity of its own, so it is stored as an owned type
             // in the same table (columns prefixed with Address_).
             entity.OwnsOne(site => site.Address, address =>

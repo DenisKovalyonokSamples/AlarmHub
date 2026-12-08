@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Removes the empty <inheritdoc /> comments that `dotnet ef migrations add` emits.
 
@@ -23,11 +23,10 @@ param(
 if (-not $MigrationsPath -or $MigrationsPath.Count -eq 0) {
     $root = Join-Path $PSScriptRoot '..\..\src'
 
-    $MigrationsPath = Get-ChildItem -Path $root -Directory |
-        ForEach-Object {
-            $candidate = Join-Path $_.FullName 'Infrastructure\Migrations'
-            if (Test-Path $candidate) { $candidate }
-        }
+    # Migrations live at different depths (Persistence\Migrations in the API, Migrations elsewhere),
+    # so the script finds every folder with that name instead of guessing.
+    $MigrationsPath = Get-ChildItem -Path $root -Directory -Recurse -Filter 'Migrations' |
+        Select-Object -ExpandProperty FullName
 }
 
 $pattern = '^\s*/// <inheritdoc />\s*$'
@@ -51,3 +50,4 @@ foreach ($folder in $MigrationsPath) {
 }
 
 Write-Host ("Done. Files changed: {0}" -f $touched)
+

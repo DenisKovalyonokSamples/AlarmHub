@@ -27,6 +27,12 @@ public sealed class Site
     /// <summary>Moment the site was created, in UTC.</summary>
     public DateTimeOffset CreatedAt { get; private set; }
 
+    /// <summary>
+    /// Window during which only alarm-severity incidents reach the contacts; null when the site is
+    /// always awake.
+    /// </summary>
+    public QuietHours? QuietHours { get; private set; }
+
     /// <summary>Alarm panels installed at this site.</summary>
     public IReadOnlyCollection<Panels.AlarmPanel> Panels => _panels;
 
@@ -80,6 +86,10 @@ public sealed class Site
             CreatedAt = now
         };
     }
+
+    /// <summary>Sets the quiet-hours window; null removes it.</summary>
+    /// <param name="quietHours">Window to apply, or null to notify around the clock.</param>
+    public void SetQuietHours(QuietHours? quietHours) => QuietHours = quietHours;
 
     /// <summary>Installs a panel at this site.</summary>
     /// <param name="panel">Panel created through <see cref="Panels.AlarmPanel.Register"/>.</param>
