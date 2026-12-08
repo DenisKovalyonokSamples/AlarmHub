@@ -1,3 +1,4 @@
+using AlarmHub.TestSupport;
 using System.Net;
 using System.Net.Http.Json;
 using AlarmHub.Api.Domain.Customers;
@@ -17,11 +18,12 @@ public sealed class SiteContactsTests(ApiFactory factory) : IClassFixture<ApiFac
     {
         HttpClient client = factory.CreateClient();
         Guid siteId = await SeedSiteAsync(client, "Calle Contactos 1");
+        string guardEmail = TestSettings.Email("guard");
 
         HttpResponseMessage added = await client.PostAsJsonAsync($"/api/sites/{siteId}/contacts", new
         {
             name = "Night guard",
-            email = "guard@alarmhub.test"
+            email = guardEmail
         });
 
         Assert.Equal(HttpStatusCode.Created, added.StatusCode);
@@ -30,7 +32,7 @@ public sealed class SiteContactsTests(ApiFactory factory) : IClassFixture<ApiFac
 
         Assert.NotNull(contacts);
         Assert.Single(contacts!);
-        Assert.Equal("guard@alarmhub.test", contacts![0].Email);
+        Assert.Equal(guardEmail, contacts![0].Email);
     }
 
     /// <summary>The same address cannot be added twice to one site.</summary>
@@ -39,8 +41,9 @@ public sealed class SiteContactsTests(ApiFactory factory) : IClassFixture<ApiFac
     {
         HttpClient client = factory.CreateClient();
         Guid siteId = await SeedSiteAsync(client, "Calle Contactos 2");
+        string ownerEmail = TestSettings.Email("owner");
 
-        var payload = new { name = "Owner", email = "owner@alarmhub.test" };
+        var payload = new { name = "Owner", email = ownerEmail };
 
         HttpResponseMessage first = await client.PostAsJsonAsync($"/api/sites/{siteId}/contacts", payload);
         HttpResponseMessage second = await client.PostAsJsonAsync($"/api/sites/{siteId}/contacts", payload);
@@ -55,11 +58,12 @@ public sealed class SiteContactsTests(ApiFactory factory) : IClassFixture<ApiFac
     {
         HttpClient client = factory.CreateClient();
         Guid siteId = await SeedSiteAsync(client, "Calle Contactos 3");
+        string temporaryEmail = TestSettings.Email("temporary");
 
         HttpResponseMessage added = await client.PostAsJsonAsync($"/api/sites/{siteId}/contacts", new
         {
             name = "Temporary",
-            email = "temporary@alarmhub.test"
+            email = temporaryEmail
         });
 
         ContactPayload created = (await added.Content.ReadFromJsonAsync<ContactPayload>())!;
@@ -78,11 +82,12 @@ public sealed class SiteContactsTests(ApiFactory factory) : IClassFixture<ApiFac
     {
         HttpClient client = factory.CreateClient();
         Guid siteId = await SeedSiteAsync(client, "Calle Contactos 4");
+        string deskEmail = TestSettings.Email("desk");
 
         await client.PostAsJsonAsync($"/api/sites/{siteId}/contacts", new
         {
             name = "Alert desk",
-            email = "desk@alarmhub.test"
+            email = deskEmail
         });
 
         // The internal route carries no auth requirement: it is reachable only inside the cluster.
@@ -91,7 +96,7 @@ public sealed class SiteContactsTests(ApiFactory factory) : IClassFixture<ApiFac
 
         Assert.NotNull(contacts);
         Assert.Single(contacts!);
-        Assert.Equal("desk@alarmhub.test", contacts![0].Email);
+        Assert.Equal(deskEmail, contacts![0].Email);
     }
 
     private static async Task<Guid> SeedSiteAsync(HttpClient client, string street)
@@ -99,7 +104,7 @@ public sealed class SiteContactsTests(ApiFactory factory) : IClassFixture<ApiFac
         HttpResponseMessage customerResponse = await client.PostAsJsonAsync("/api/customers", new
         {
             name = $"Contacts {street}",
-            email = $"contacts+{Guid.NewGuid():N}@alarmhub.test"
+            email = TestSettings.Email("contacts")
         });
 
         customerResponse.EnsureSuccessStatusCode();

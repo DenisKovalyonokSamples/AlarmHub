@@ -1,3 +1,4 @@
+using AlarmHub.TestSupport;
 using System.Net.Http.Json;
 using AlarmHub.Api.Domain.Customers;
 using AlarmHub.Api.Domain.Sites;
@@ -23,7 +24,7 @@ public sealed class PortalIncidentHistoryTests(PortalFactory factory) : IClassFi
         HttpClient client = factory.CreateClient();
 
         Guid ownSite = await SeedCustomerAsync(factory.Email, "Calle Historia 1");
-        Guid otherSite = await SeedCustomerAsync($"other+{Guid.NewGuid():N}@alarmhub.test", "Calle Historia 2");
+        Guid otherSite = await SeedCustomerAsync(TestSettings.Email("other"), "Calle Historia 2");
 
         PortalIncidentPayload[]? incidents = await client.GetFromJsonAsync<PortalIncidentPayload[]>("/portal/incidents");
 
@@ -60,7 +61,7 @@ public sealed class PortalIncidentHistoryTests(PortalFactory factory) : IClassFi
     {
         HttpClient client = factory.CreateClient();
         await SeedCustomerAsync(factory.Email, "Calle Historia 4");
-        Guid foreignSite = await SeedCustomerAsync($"foreign+{Guid.NewGuid():N}@alarmhub.test", "Calle Historia 5");
+        Guid foreignSite = await SeedCustomerAsync(TestSettings.Email("foreign"), "Calle Historia 5");
         Guid incidentId = Guid.NewGuid();
 
         Stub().AddIncident(incidentId, foreignSite, withTimeline: true);

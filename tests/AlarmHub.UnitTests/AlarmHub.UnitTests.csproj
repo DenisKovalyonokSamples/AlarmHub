@@ -27,6 +27,10 @@
     <ProjectReference Include="..\..\src\AlarmHub.Common\AlarmHub.Common.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\AlarmHub.TestSupport\AlarmHub.TestSupport.csproj" />
+  </ItemGroup>
+
 </Project>
 
 

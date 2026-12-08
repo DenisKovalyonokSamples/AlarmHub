@@ -1,3 +1,4 @@
+using AlarmHub.TestSupport;
 ﻿using AlarmHub.Api.Domain.Customers;
 using AlarmHub.Api.Infrastructure.Incidents;
 using AlarmHub.Api.Infrastructure.Persistence;
@@ -26,7 +27,7 @@ public sealed class PortalFactory : WebApplicationFactory<Customer>, IAsyncLifet
         .Build();
 
     /// <summary>Portal account for this factory instance; unique so tests can share a database.</summary>
-    public string Email { get; } = $"portal+{Guid.NewGuid():N}@alarmhub.test";
+    public string Email { get; } = TestSettings.Email("portal");
 
     /// <inheritdoc />
     public async Task InitializeAsync()

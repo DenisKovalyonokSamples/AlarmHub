@@ -1,3 +1,4 @@
+using AlarmHub.TestSupport;
 using System.Net.Http.Json;
 using AlarmHub.Api.Domain.Panels;
 using AlarmHub.Api.Infrastructure.Panels;
@@ -65,7 +66,7 @@ public sealed class PanelLivenessTests(ApiFactory factory) : IClassFixture<ApiFa
         HttpResponseMessage customerResponse = await client.PostAsJsonAsync("/api/customers", new
         {
             name = "Liveness Homes",
-            email = $"liveness+{Guid.NewGuid():N}@alarmhub.local"
+            email = TestSettings.CustomerEmail("liveness")
         });
         customerResponse.EnsureSuccessStatusCode();
         IdPayload customer = (await customerResponse.Content.ReadFromJsonAsync<IdPayload>())!;

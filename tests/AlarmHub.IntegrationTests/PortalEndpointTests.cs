@@ -1,3 +1,4 @@
+using AlarmHub.TestSupport;
 using System.Net;
 using System.Net.Http.Json;
 using AlarmHub.Api.Domain.Customers;
@@ -24,7 +25,7 @@ public sealed class PortalEndpointTests(PortalFactory factory) : IClassFixture<P
         HttpClient client = factory.CreateClient();
 
         Guid ownPanel = await SeedCustomerWithPanelAsync(factory.Email, "Calle Portal 1");
-        await SeedCustomerWithPanelAsync($"someone-else+{Guid.NewGuid():N}@alarmhub.test", "Calle Portal 2");
+        await SeedCustomerWithPanelAsync(TestSettings.Email("someone-else"), "Calle Portal 2");
 
         PortalPanelPayload[]? panels = await client.GetFromJsonAsync<PortalPanelPayload[]>("/portal/panels");
 
@@ -40,7 +41,7 @@ public sealed class PortalEndpointTests(PortalFactory factory) : IClassFixture<P
         HttpClient client = factory.CreateClient();
 
         Guid ownPanel = await SeedCustomerWithPanelAsync(factory.Email, "Calle Portal 3");
-        Guid foreignPanel = await SeedCustomerWithPanelAsync($"intruder+{Guid.NewGuid():N}@alarmhub.test", "Calle Portal 4");
+        Guid foreignPanel = await SeedCustomerWithPanelAsync(TestSettings.Email("intruder"), "Calle Portal 4");
 
         HttpResponseMessage armed = await client.PostAsync($"/portal/panels/{ownPanel}/arm", content: null);
 

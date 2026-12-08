@@ -28,7 +28,9 @@ internal static class DeviceEventsEndpoints
             .Produces<IngestResultResponse>(StatusCodes.Status202Accepted)
             .Produces<IngestResultResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesValidationProblem();
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .ProducesValidationProblem()
+            .RequireRateLimiting("panel");
 
         return app;
     }

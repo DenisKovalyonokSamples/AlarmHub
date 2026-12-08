@@ -50,6 +50,9 @@ else
 
 builder.Services.AddHostedService<OutboxDispatcher>();
 
+// One panel cannot starve the queue: the limiter is partitioned per panel key and answers 429.
+builder.Services.AddPanelRateLimiting(builder.Configuration);
+
 builder.Services.AddOpenTelemetry()
     .ConfigureResource(resource => resource.AddService("alarmhub-ingest"))
     .WithTracing(tracing => tracing
@@ -92,6 +95,8 @@ if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
+
+app.UseRateLimiter();
 
 app.MapHealthChecks("/health/live");
 app.MapHealthChecks("/health/ready");

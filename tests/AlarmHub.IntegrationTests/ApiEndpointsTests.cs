@@ -1,3 +1,4 @@
+using AlarmHub.TestSupport;
 using System.Net;
 using System.Net.Http.Json;
 using AlarmHub.Api.Domain.Panels;
@@ -18,7 +19,7 @@ public sealed class ApiEndpointsTests(ApiFactory factory) : IClassFixture<ApiFac
         HttpResponseMessage customerResponse = await client.PostAsJsonAsync("/api/customers", new
         {
             name = "Integration Homes",
-            email = $"integration+{Guid.NewGuid():N}@alarmhub.local"
+            email = TestSettings.CustomerEmail("integration")
         });
 
         Assert.Equal(HttpStatusCode.Created, customerResponse.StatusCode);
@@ -136,7 +137,7 @@ public sealed class ApiEndpointsTests(ApiFactory factory) : IClassFixture<ApiFac
         HttpResponseMessage response = await client.PostAsJsonAsync("/api/customers", new
         {
             name = "Integration Homes",
-            email = $"integration+{Guid.NewGuid():N}@alarmhub.local"
+            email = TestSettings.CustomerEmail("integration")
         });
 
         response.EnsureSuccessStatusCode();

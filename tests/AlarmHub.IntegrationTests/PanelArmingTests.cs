@@ -1,3 +1,4 @@
+using AlarmHub.TestSupport;
 using System.Net;
 using System.Net.Http.Json;
 using AlarmHub.Api.Domain.Panels;
@@ -73,7 +74,7 @@ public sealed class PanelArmingTests(ApiFactory factory) : IClassFixture<ApiFact
         HttpResponseMessage customerResponse = await client.PostAsJsonAsync("/api/customers", new
         {
             name = "Arming Homes",
-            email = $"arming+{Guid.NewGuid():N}@alarmhub.local"
+            email = TestSettings.CustomerEmail("arming")
         });
         customerResponse.EnsureSuccessStatusCode();
         IdPayload customer = (await customerResponse.Content.ReadFromJsonAsync<IdPayload>())!;

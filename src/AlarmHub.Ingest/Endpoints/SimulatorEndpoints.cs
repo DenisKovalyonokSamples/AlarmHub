@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Text.Json;
 using AlarmHub.Contracts.DeviceEvents;
 using AlarmHub.Ingest.Domain;
@@ -32,6 +32,7 @@ internal static class SimulatorEndpoints
     /// <summary>Stores a synthetic alarm event and enqueues it in the outbox.</summary>
     /// <param name="request">Panel to simulate and optional event type.</param>
     /// <param name="dbContext">Ingest database.</param>
+    /// <param name="panelDirectory">Panel registry, used to mark the panel as seen.</param>
     /// <param name="timeProvider">Clock.</param>
     /// <param name="loggerFactory">Logger factory.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -98,3 +99,4 @@ internal static class SimulatorEndpoints
     /// <param name="Status">Always "queued".</param>
     internal sealed record SimulatedAlarmResponse(Guid EventId, string Status);
 }
+

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using AlarmHub.Notifications.Infrastructure;
+using AlarmHub.TestSupport;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AlarmHub.UnitTests.Notifications;
@@ -19,11 +20,14 @@ public sealed class SiteContactDirectoryTests
     [Fact]
     public async Task Directory_ReturnsDistinctAddresses()
     {
-        const string json = """
+        string ownerEmail = TestSettings.Email("owner");
+        string guardEmail = TestSettings.Email("guard");
+
+        string json = $$"""
             [
-              { "id": "1b0e4e0a-0000-0000-0000-000000000001", "name": "Owner", "email": "owner@alarmhub.test" },
-              { "id": "1b0e4e0a-0000-0000-0000-000000000002", "name": "Guard", "email": "guard@alarmhub.test" },
-              { "id": "1b0e4e0a-0000-0000-0000-000000000003", "name": "Owner again", "email": "OWNER@alarmhub.test" },
+              { "id": "1b0e4e0a-0000-0000-0000-000000000001", "name": "Owner", "email": "{{ownerEmail}}" },
+              { "id": "1b0e4e0a-0000-0000-0000-000000000002", "name": "Guard", "email": "{{guardEmail}}" },
+              { "id": "1b0e4e0a-0000-0000-0000-000000000003", "name": "Owner again", "email": "{{ownerEmail.ToUpperInvariant()}}" },
               { "id": "1b0e4e0a-0000-0000-0000-000000000004", "name": "Broken", "email": " " }
             ]
             """;
@@ -34,8 +38,8 @@ public sealed class SiteContactDirectoryTests
         IReadOnlyCollection<string> emails = await directory.GetEmailsAsync(Guid.NewGuid(), CancellationToken.None);
 
         Assert.Equal(2, emails.Count);
-        Assert.Contains("owner@alarmhub.test", emails);
-        Assert.Contains("guard@alarmhub.test", emails);
+        Assert.Contains(ownerEmail, emails);
+        Assert.Contains(guardEmail, emails);
     }
 
     /// <summary>An unreachable API yields no contacts, so the caller can fall back.</summary>
@@ -52,7 +56,7 @@ public sealed class SiteContactDirectoryTests
 
     private static HttpSiteContactDirectory CreateDirectory(HttpMessageHandler handler)
     {
-        HttpClient client = new(handler) { BaseAddress = new Uri("http://api.test") };
+        HttpClient client = new(handler) { BaseAddress = new Uri(TestSettings.TestApiBaseAddress) };
 
         return new HttpSiteContactDirectory(client, NullLogger<HttpSiteContactDirectory>.Instance);
     }

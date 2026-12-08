@@ -1,4 +1,4 @@
-using AlarmHub.Contracts.Panels;
+﻿using AlarmHub.Contracts.Panels;
 using AlarmHub.Ingest.Domain;
 using AlarmHub.Ingest.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
@@ -19,7 +19,7 @@ namespace AlarmHub.IntegrationTests;
 /// The panel directory is replaced because it belongs to the API service: the test verifies ingest
 /// behaviour (idempotency, outbox), not the HTTP hop between services.
 /// </remarks>
-public sealed class IngestFactory : WebApplicationFactory<DeviceEventRecord>, IAsyncLifetime
+public class IngestFactory : WebApplicationFactory<DeviceEventRecord>, IAsyncLifetime
 {
     private readonly AlwaysValidPanelDirectory _directory = new();
 
@@ -48,10 +48,15 @@ public sealed class IngestFactory : WebApplicationFactory<DeviceEventRecord>, IA
 
         builder.ConfigureAppConfiguration((_, configuration) =>
         {
-            configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            Dictionary<string, string?> settings = new()
             {
                 ["ConnectionStrings:Ingest"] = _postgres.GetConnectionString()
-            });
+            };
+
+            // Subclasses tighten specific limits; the default keeps the production values.
+            ApplyExtraSettings(settings);
+
+            configuration.AddInMemoryCollection(settings);
         });
 
         builder.ConfigureTestServices(services =>
@@ -59,6 +64,12 @@ public sealed class IngestFactory : WebApplicationFactory<DeviceEventRecord>, IA
             services.RemoveAll<IPanelDirectory>();
             services.AddSingleton<IPanelDirectory>(_directory);
         });
+    }
+
+    /// <summary>Adds or overrides settings for a subclass, for example a smaller rate limit.</summary>
+    /// <param name="settings">Settings about to be handed to the host.</param>
+    protected virtual void ApplyExtraSettings(Dictionary<string, string?> settings)
+    {
     }
 
     /// <summary>Panels the ingest service reported as alive during the test.</summary>
@@ -100,3 +111,4 @@ public sealed class IngestFactory : WebApplicationFactory<DeviceEventRecord>, IA
         }
     }
 }
+

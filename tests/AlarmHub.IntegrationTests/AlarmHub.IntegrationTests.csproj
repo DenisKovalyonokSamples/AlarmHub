@@ -31,4 +31,8 @@
     <ProjectReference Include="..\..\src\AlarmHub.Processing\AlarmHub.Processing.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\AlarmHub.TestSupport\AlarmHub.TestSupport.csproj" />
+  </ItemGroup>
+
 </Project>

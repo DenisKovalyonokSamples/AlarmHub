@@ -59,6 +59,9 @@ Every service owns its database. Nothing is shared except the integration contra
   `SaveChanges`; a background dispatcher publishes and stamps the row. No dual writes, no lost events.
 - **Dead-lettering.** Unknown panels and unreadable bodies are dead-lettered with a reason instead of
   being retried forever.
+- **Per-panel rate limiting.** A device with a stuck retry loop cannot push real alarms out of the
+  queue: the ingest endpoint allows 120 events per minute per panel key (`RateLimit` in
+  `appsettings.json`), answers `429` with `Retry-After`, and counts the refusals in a metric.
 - **Tracing.** The outbox row stores the W3C `traceparent`, the dispatcher resumes it before publishing
   and consumers continue it, so one trace covers `ingest → processing → notifications`.
 - **Authorization.** Tokens are validated against the identity service (or Auth0 via `Auth:Authority`);
@@ -198,10 +201,16 @@ operations inbox, and if the API is unreachable the alert still goes out there r
 dotnet test AlarmHub.slnx
 ```
 
-- **Unit** — alarm policy and domain invariants (36 assertions in total).
-- **Architecture** — contracts must not depend on infrastructure, domain must not reach into EF Core.
+- **Unit** — alarm policy and domain invariants.
+- **Architecture** — contracts must not depend on infrastructure, domain must not reach into EF Core,
+  and the test projects may not introduce a literal URL or e-mail
+  (`TestConfigurationRules`).
 - **Integration** — API and ingest booted against throwaway PostgreSQL containers; idempotency and
   HTTP contracts verified over real HTTP.
+
+Host names, origins and addresses the tests need live in `tests/AlarmHub.TestSupport/appsettings.test.json`
+and are read through `TestSettings`, for the same reason the services read `appsettings.json`: changing an
+environment must not mean editing test code.
 
 
 ## Deploy to Azure
@@ -236,6 +245,7 @@ message that names it.
 | `ServiceBus:Topic`, `:PublishTopic`, `:Subscription` | Topology names, so a second environment can use its own |
 | `Notifications:DefaultRecipient` | Inbox that receives alerts for a site without contacts |
 | `Panels:OfflineAfterMinutes`, `Panels:SweepIntervalSeconds` | Liveness thresholds |
+| `RateLimit:PermitLimit`, `RateLimit:WindowSeconds` | Per-panel ingestion limit and its window |
 | `Identity:DemoClientSecret`, `Identity:DevPassword` | Development credentials for the seeded clients |
 | `OpenTelemetry:Endpoint` | OTLP collector endpoint |
 

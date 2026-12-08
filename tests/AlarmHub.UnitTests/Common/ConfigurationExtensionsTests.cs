@@ -1,13 +1,14 @@
-using AlarmHub.Common.Configuration;
+using AlarmHub.TestSupport;
+﻿using AlarmHub.Common.Configuration;
 using Microsoft.Extensions.Configuration;
 
-namespace AlarmHub.UnitTests.Shared;
+namespace AlarmHub.UnitTests.Common;
 
 /// <summary>
 /// Configuration that must be present fails fast, and list values come back without blanks.
 /// </summary>
 /// <remarks>
-/// The alternative — a localhost fallback hidden in code — is exactly the bug that let the
+/// The alternative вЂ” a localhost fallback hidden in code вЂ” is exactly the bug that let the
 /// notification service call itself instead of the API without anyone noticing.
 /// </remarks>
 public sealed class ConfigurationExtensionsTests
@@ -18,10 +19,10 @@ public sealed class ConfigurationExtensionsTests
     {
         IConfiguration configuration = Build(new Dictionary<string, string?>
         {
-            ["Services:ApiBaseAddress"] = "http://api:8080"
+            ["Services:ApiBaseAddress"] = TestSettings.ApiBaseAddress
         });
 
-        Assert.Equal("http://api:8080", configuration.GetRequiredValue("Services:ApiBaseAddress"));
+        Assert.Equal(TestSettings.ApiBaseAddress, configuration.GetRequiredValue("Services:ApiBaseAddress"));
     }
 
     /// <summary>A missing value names the key, so the deployment log says what to fix.</summary>
@@ -54,14 +55,14 @@ public sealed class ConfigurationExtensionsTests
     {
         IConfiguration configuration = Build(new Dictionary<string, string?>
         {
-            ["Cors:AllowedOrigins:0"] = "http://localhost:5173",
+            ["Cors:AllowedOrigins:0"] = TestSettings.CorsOrigins[0],
             ["Cors:AllowedOrigins:1"] = "",
-            ["Cors:AllowedOrigins:2"] = "https://console.example.com"
+            ["Cors:AllowedOrigins:2"] = TestSettings.CorsOrigins[1]
         });
 
         string[] origins = configuration.GetStringArray("Cors:AllowedOrigins");
 
-        Assert.Equal(["http://localhost:5173", "https://console.example.com"], origins);
+        Assert.Equal(TestSettings.CorsOrigins, origins);
     }
 
     /// <summary>A missing list is an empty list, not a crash.</summary>
@@ -76,3 +77,4 @@ public sealed class ConfigurationExtensionsTests
     private static IConfiguration Build(Dictionary<string, string?> values) =>
         new ConfigurationBuilder().AddInMemoryCollection(values).Build();
 }
+

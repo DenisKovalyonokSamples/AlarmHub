@@ -1,3 +1,4 @@
+using AlarmHub.TestSupport;
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
@@ -51,7 +52,7 @@ public sealed class PanelHeartbeatTests(ApiFactory factory) : IClassFixture<ApiF
         object customerBody = new
         {
             name = "Heartbeat Homes",
-            email = $"heartbeat+{Guid.NewGuid():N}@alarmhub.local"
+            email = TestSettings.CustomerEmail("heartbeat")
         };
 
         HttpResponseMessage customerResponse = await client.PostAsJsonAsync("/api/customers", customerBody);

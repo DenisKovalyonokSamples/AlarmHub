@@ -1,3 +1,4 @@
+using AlarmHub.TestSupport;
 using AlarmHub.Notifications.Domain;
 using AlarmHub.Notifications.Infrastructure;
 using AlarmHub.Notifications.Notifications;
@@ -93,7 +94,7 @@ public sealed class NotificationsFactory : WebApplicationFactory<NotificationRec
             NotificationRecord record = NotificationRecord.Create(
                 Guid.NewGuid(),
                 Guid.NewGuid(),
-                "customer@alarmhub.local",
+                TestSettings.DefaultRecipient,
                 "[Alarm] Tamper detected");
 
             if (status == NotificationStatus.Failed)

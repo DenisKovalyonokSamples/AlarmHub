@@ -1,3 +1,4 @@
+using AlarmHub.TestSupport;
 using System.Net;
 using System.Net.Http.Json;
 using AlarmHub.Notifications.Domain;
@@ -25,7 +26,7 @@ public sealed class NotificationRetryTests(NotificationsFactory factory) : IClas
         Assert.Equal("Sent", payload.Status);
         Assert.NotNull(payload.SentAt);
         Assert.Null(payload.LastError);
-        Assert.Contains("customer@alarmhub.local", factory.DeliveredRecipients);
+        Assert.Contains(TestSettings.DefaultRecipient, factory.DeliveredRecipients);
 
         await factory.WithDbContextAsync(async dbContext =>
         {

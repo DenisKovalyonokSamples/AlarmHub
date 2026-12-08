@@ -1,3 +1,4 @@
+using AlarmHub.TestSupport;
 using System.Net;
 using System.Net.Http.Json;
 using AlarmHub.Api.Domain.Customers;
@@ -21,7 +22,7 @@ public sealed class PortalContactsTests(PortalFactory factory) : IClassFixture<P
         HttpResponseMessage added = await client.PostAsJsonAsync($"/portal/sites/{siteId}/contacts", new
         {
             name = "Owner",
-            email = "owner@alarmhub.test"
+            email = TestSettings.Email("owner")
         });
 
         Assert.Equal(HttpStatusCode.Created, added.StatusCode);
@@ -38,7 +39,7 @@ public sealed class PortalContactsTests(PortalFactory factory) : IClassFixture<P
     {
         HttpClient client = factory.CreateClient();
         Guid ownSite = await SeedSiteAsync(factory.Email, "Calle Portal Contactos 2");
-        Guid foreignSite = await SeedSiteAsync($"other+{Guid.NewGuid():N}@alarmhub.test", "Calle Portal Contactos 3");
+        Guid foreignSite = await SeedSiteAsync(TestSettings.Email("other"), "Calle Portal Contactos 3");
 
         HttpResponseMessage foreignList = await client.GetAsync($"/portal/sites/{foreignSite}/contacts");
         HttpResponseMessage ownList = await client.GetAsync($"/portal/sites/{ownSite}/contacts");
@@ -49,7 +50,7 @@ public sealed class PortalContactsTests(PortalFactory factory) : IClassFixture<P
         HttpResponseMessage foreignAdd = await client.PostAsJsonAsync($"/portal/sites/{foreignSite}/contacts", new
         {
             name = "Intruder",
-            email = "intruder@alarmhub.test"
+            email = TestSettings.Email("intruder")
         });
 
         Assert.Equal(HttpStatusCode.NotFound, foreignAdd.StatusCode);
@@ -65,7 +66,7 @@ public sealed class PortalContactsTests(PortalFactory factory) : IClassFixture<P
         HttpResponseMessage added = await client.PostAsJsonAsync($"/portal/sites/{siteId}/contacts", new
         {
             name = "Temporary",
-            email = "temporary@alarmhub.test"
+            email = TestSettings.Email("temporary")
         });
 
         ContactPayload created = (await added.Content.ReadFromJsonAsync<ContactPayload>())!;

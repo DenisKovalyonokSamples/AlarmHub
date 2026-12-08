@@ -1,3 +1,4 @@
+﻿using AlarmHub.TestSupport;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -18,8 +19,8 @@ namespace AlarmHub.IntegrationTests;
 public sealed class AuthorizationCodeFlowTests : IClassFixture<IdentityFactory>
 {
     private const string ClientId = "alarmhub-console-spa";
-    private const string RedirectUri = "http://localhost:5173/auth/callback";
-    private const string Operator = "operator@alarmhub.test";
+    private static readonly string RedirectUri = TestSettings.IdentityRedirectUri;
+    private static readonly string Operator = TestSettings.OperatorEmail;
 
     private readonly IdentityFactory _factory;
 
@@ -176,7 +177,7 @@ public sealed class AuthorizationCodeFlowTests : IClassFixture<IdentityFactory>
     private static Dictionary<string, string> BuildFormFields(
         string challenge,
         string password,
-        string username = Operator) =>
+        string? username = null) =>
         new()
         {
             ["client_id"] = ClientId,
@@ -186,7 +187,7 @@ public sealed class AuthorizationCodeFlowTests : IClassFixture<IdentityFactory>
             ["state"] = "state-1",
             ["code_challenge"] = challenge,
             ["code_challenge_method"] = "S256",
-            ["username"] = username,
+            ["username"] = username ?? Operator,
             ["password"] = password
         };
 
@@ -209,3 +210,4 @@ public sealed class AuthorizationCodeFlowTests : IClassFixture<IdentityFactory>
         return (verifier, challenge);
     }
 }
+
