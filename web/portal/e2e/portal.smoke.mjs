@@ -1,4 +1,4 @@
-// End-to-end smoke of the customer portal: seed a customer with one panel through the API, sign in
+﻿// End-to-end smoke of the customer portal: seed a customer with one panel through the API, sign in
 // through the identity host, arm the panel from the portal and keep a screenshot for the README.
 import { chromium } from "playwright";
 
@@ -83,9 +83,14 @@ await page.waitForURL(/\/auth\/callback/, { timeout: 30000 });
 await page.waitForSelector(".panel", { timeout: 30000 });
 console.log(`panels=${await page.locator(".panel").count()}`);
 
+// The history is secondary but must render for the customer as well.
+await page.waitForSelector(".history", { timeout: 20000 });
+console.log(`history items=${await page.locator(".history .incident").count()}`);
+
 await page.getByRole("button", { name: "Arm", exact: true }).first().click();
 await page.waitForSelector(".badge.armed-armed", { timeout: 30000 });
 console.log(await page.locator(".panel-meta").first().innerText());
 
 await page.screenshot({ path: "../../docs/portal-armed.png" });
 await browser.close();
+

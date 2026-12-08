@@ -175,6 +175,10 @@ The API resolves the customer from the e-mail claim of the signed-in account and
 by it; a panel of another customer answers 404, not 403, because its existence is none of the caller's
 business.
 
+The portal also shows the customer's **recent alarms**. The API resolves the customer's sites and asks
+processing only for those, through an internal route that never widens the filter: an empty scope
+returns nothing rather than the whole history.
+
 ## Tests
 
 ```bash

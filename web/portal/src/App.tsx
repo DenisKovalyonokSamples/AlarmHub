@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { listPanels, setArmedState, type PortalPanel } from "./api";
+import { listIncidents, listPanels, setArmedState, type PortalIncident, type PortalPanel } from "./api";
 import { completeSignIn, getToken, signOut, startSignIn } from "./auth";
 
 /**
@@ -11,6 +11,7 @@ import { completeSignIn, getToken, signOut, startSignIn } from "./auth";
 export function App() {
   const [token, setToken] = useState<string | null>(getToken());
   const [panels, setPanels] = useState<PortalPanel[]>([]);
+  const [incidents, setIncidents] = useState<PortalIncident[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -21,6 +22,13 @@ export function App() {
 
     try {
       setPanels(await listPanels(accessToken));
+
+      // The history is secondary: a failure there must not hide the arm/disarm controls.
+      try {
+        setIncidents(await listIncidents(accessToken));
+      } catch {
+        setIncidents([]);
+      }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Loading the panels failed");
     } finally {
@@ -130,6 +138,23 @@ export function App() {
       {!loading && panels.length === 0 && !error && (
         <p className="muted">No panels are linked to your account yet. Contact your installer.</p>
       )}
+
+      <section className="history">
+        <h2>Recent alarms</h2>
+
+        <ul className="incidents">
+          {incidents.map((incident) => (
+            <li key={incident.id} className={`incident severity-${incident.severity.toLowerCase()}`}>
+              <span className="badge">{incident.severity}</span>
+              <strong>{incident.title}</strong>
+              <span className="muted">{new Date(incident.openedAt).toLocaleString()}</span>
+              <span className="badge">{incident.status}</span>
+            </li>
+          ))}
+        </ul>
+
+        {incidents.length === 0 && <p className="muted">No alarms so far. That is the good kind of quiet.</p>}
+      </section>
     </main>
   );
 }

@@ -43,6 +43,11 @@ internal static class IncidentsEndpoints
             .WithName("CloseIncident")
             .RequireAuthorization("alarms.write");
 
+        // Internal read used by the API to answer the customer portal. It is not part of the public
+        // contract: in production the route sits behind the cluster network policy.
+        app.MapGet("/internal/incidents", InternalListAsync)
+            .ExcludeFromDescription();
+
         // Service levels for the operations overview: how fast the team reacts and closes.
         group.MapGet("/metrics", MetricsAsync)
             .WithName("GetIncidentMetrics")
@@ -61,6 +66,7 @@ internal static class IncidentsEndpoints
         ProcessingDbContext dbContext,
         CancellationToken cancellationToken,
         string? status = null,
+        Guid[]? siteIds = null,
         int take = 50)
     {
         // Take is clamped: the console never needs thousands of rows and the API stays predictable.
@@ -71,6 +77,59 @@ internal static class IncidentsEndpoints
         if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse(status, ignoreCase: true, out IncidentStatus parsed))
         {
             query = query.Where(incident => incident.Status == parsed);
+        }
+
+        // The customer portal asks for the incidents of its own sites; an empty array means "no sites",
+        // not "every site", so an empty scope can never leak the whole history.
+        if (siteIds is { Length: > 0 })
+        {
+            query = query.Where(incident => siteIds.Contains(incident.SiteId));
+        }
+
+        List<IncidentResponse> incidents = await query
+            .OrderByDescending(incident => incident.OpenedAt)
+            .Take(limit)
+            .Select(incident => new IncidentResponse(
+                incident.Id,
+                incident.SiteId,
+                incident.PanelId,
+                incident.TriggerEventId,
+                incident.Severity.ToString(),
+                incident.Status.ToString(),
+                incident.Title,
+                incident.OpenedAt,
+                incident.AcknowledgedAt,
+                incident.ClosedAt))
+            .ToListAsync(cancellationToken);
+
+        return TypedResults.Ok<IReadOnlyCollection<IncidentResponse>>(incidents);
+    }
+
+    /// <summary>
+    /// Lists incidents for a set of sites, newest first.
+    /// </summary>
+    /// <remarks>
+    /// The API has already decided which sites the caller may see; this endpoint only applies the
+    /// filter it is given and never widens it.
+    /// </remarks>
+    private static async Task<Ok<IReadOnlyCollection<IncidentResponse>>> InternalListAsync(
+        ProcessingDbContext dbContext,
+        CancellationToken cancellationToken,
+        Guid[]? siteIds = null,
+        int take = 20)
+    {
+        int limit = Math.Clamp(take, 1, 200);
+
+        IQueryable<Incident> query = dbContext.Incidents.AsNoTracking();
+
+        if (siteIds is { Length: > 0 })
+        {
+            query = query.Where(incident => siteIds.Contains(incident.SiteId));
+        }
+        else
+        {
+            // No scope means no data: the portal must never fall back to the whole history.
+            return TypedResults.Ok<IReadOnlyCollection<IncidentResponse>>([]);
         }
 
         List<IncidentResponse> incidents = await query

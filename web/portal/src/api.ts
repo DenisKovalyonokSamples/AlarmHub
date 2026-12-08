@@ -43,3 +43,24 @@ export async function setArmedState(token: string, panelId: string, armed: boole
 
   return (await response.json()) as PortalPanel;
 }
+
+export type PortalIncident = {
+  id: string;
+  siteId: string;
+  severity: string;
+  status: string;
+  title: string;
+  openedAt: string;
+  closedAt: string | null;
+};
+
+/** Lists the incident history of the customer's sites, newest first. */
+export async function listIncidents(token: string): Promise<PortalIncident[]> {
+  const response = await fetch(`${API}/portal/incidents`, { headers: authHeaders(token) });
+
+  if (!response.ok) {
+    throw new Error(`Loading the incident history failed with ${response.status}`);
+  }
+
+  return (await response.json()) as PortalIncident[];
+}

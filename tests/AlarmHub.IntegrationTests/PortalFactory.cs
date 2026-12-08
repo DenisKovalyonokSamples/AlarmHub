@@ -1,4 +1,5 @@
-using AlarmHub.Api.Domain.Customers;
+﻿using AlarmHub.Api.Domain.Customers;
+using AlarmHub.Api.Infrastructure.Incidents;
 using AlarmHub.Api.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
@@ -7,6 +8,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Testcontainers.PostgreSql;
 
 namespace AlarmHub.IntegrationTests;
@@ -57,6 +59,9 @@ public sealed class PortalFactory : WebApplicationFactory<Customer>, IAsyncLifet
 
         builder.ConfigureTestServices(services =>
         {
+            services.RemoveAll<IIncidentDirectory>();
+            services.AddSingleton<IIncidentDirectory, StubIncidentDirectory>();
+
             services.AddAuthentication(PortalTestAuthHandler.SchemeName)
                 .AddScheme<PortalAuthOptions, PortalTestAuthHandler>(
                     PortalTestAuthHandler.SchemeName,
@@ -73,3 +78,5 @@ public sealed class PortalFactory : WebApplicationFactory<Customer>, IAsyncLifet
         await action(dbContext);
     }
 }
+
+

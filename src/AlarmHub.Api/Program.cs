@@ -1,4 +1,5 @@
 using AlarmHub.Api.Endpoints;
+using AlarmHub.Api.Infrastructure.Incidents;
 using AlarmHub.Api.Infrastructure.Panels;
 using AlarmHub.Api.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -33,6 +34,11 @@ builder.Services.AddCors(options => options.AddPolicy("console", policy => polic
 // The demo simulator proxies to the ingest service, which owns the outbox.
 builder.Services.AddHttpClient("ingest", client =>
     client.BaseAddress = new Uri(builder.Configuration["Services:IngestBaseAddress"] ?? "http://localhost:5081"));
+
+// The customer portal reads incident history through the API, which asks processing for the sites the
+// customer owns; the incident service never learns about customers.
+builder.Services.AddHttpClient<IIncidentDirectory, HttpIncidentDirectory>(client =>
+    client.BaseAddress = new Uri(builder.Configuration["Services:ProcessingBaseAddress"] ?? "http://localhost:5083"));
 
 builder.Services.AddDbContext<AlarmHubDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("AlarmHub")));

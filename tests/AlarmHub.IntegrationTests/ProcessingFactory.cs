@@ -69,14 +69,16 @@ public sealed class ProcessingFactory : WebApplicationFactory<Incident>, IAsyncL
     /// <param name="openedAt">Moment the incident opened.</param>
     /// <param name="acknowledgedAfter">How long until an operator acknowledged it, if at all.</param>
     /// <param name="closedAfter">How long until it was closed, if at all.</param>
+    /// <param name="siteId">Owning site; random when omitted.</param>
     public async Task SeedIncidentAsync(
         IncidentSeverity severity,
         DateTimeOffset openedAt,
         TimeSpan? acknowledgedAfter = null,
-        TimeSpan? closedAfter = null)
+        TimeSpan? closedAfter = null,
+        Guid? siteId = null)
     {
         Incident incident = Incident.Open(
-            Guid.NewGuid(),
+            siteId ?? Guid.NewGuid(),
             Guid.NewGuid(),
             Guid.NewGuid(),
             severity,

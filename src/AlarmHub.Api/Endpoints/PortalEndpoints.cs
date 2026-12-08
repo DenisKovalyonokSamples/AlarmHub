@@ -1,5 +1,6 @@
 using AlarmHub.Api.Domain.Customers;
 using AlarmHub.Api.Domain.Panels;
+using AlarmHub.Api.Infrastructure.Incidents;
 using AlarmHub.Api.Infrastructure.Persistence;
 using AlarmHub.Contracts.Panels;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -31,6 +32,10 @@ internal static class PortalEndpoints
             .WithName("ListPortalPanels")
             .WithSummary("Lists the panels owned by the signed-in customer");
 
+        group.MapGet("/incidents", ListIncidentsAsync)
+            .WithName("ListPortalIncidents")
+            .WithSummary("Lists the incident history of the customer's sites");
+
         group.MapPost("/panels/{panelId:guid}/arm", (Guid panelId, ClaimsPrincipal user, AlarmHubDbContext db, TimeProvider clock, CancellationToken ct) =>
                 SetArmedStateAsync(panelId, PanelArmedState.Armed, user, db, clock, ct))
             .WithName("ArmPortalPanel")
@@ -44,6 +49,34 @@ internal static class PortalEndpoints
             .RequireAuthorization("portal.write");
 
         return app;
+    }
+
+    /// <summary>Lists the incident history of the customer's sites, newest first.</summary>
+    private static async Task<Results<Ok<IReadOnlyCollection<IncidentSummary>>, ProblemHttpResult>> ListIncidentsAsync(
+        ClaimsPrincipal user,
+        AlarmHubDbContext dbContext,
+        IIncidentDirectory incidentDirectory,
+        CancellationToken cancellationToken)
+    {
+        Guid? customerId = await ResolveCustomerIdAsync(user, dbContext, cancellationToken);
+
+        if (customerId is null)
+        {
+            return TypedResults.Problem(
+                "No customer is linked to this account.",
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        List<Guid> siteIds = await dbContext.Sites
+            .AsNoTracking()
+            .Where(site => site.CustomerId == customerId)
+            .Select(site => site.Id)
+            .ToListAsync(cancellationToken);
+
+        IReadOnlyCollection<IncidentSummary> incidents =
+            await incidentDirectory.ListForSitesAsync(siteIds, take: 20, cancellationToken);
+
+        return TypedResults.Ok(incidents);
     }
 
     /// <summary>Lists the panels of the signed-in customer with their site.</summary>

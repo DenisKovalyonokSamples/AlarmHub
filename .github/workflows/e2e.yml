@@ -40,6 +40,10 @@ jobs:
         working-directory: web/console
         run: npx playwright install --with-deps chromium
 
+      - name: Install portal dependencies
+        working-directory: web/portal
+        run: npm ci
+
       - name: Start the platform
         run: docker compose --profile app up -d --build
 
@@ -79,16 +83,41 @@ jobs:
           cat /tmp/vite.log >&2
           exit 1
 
-      - name: Run the smoke scenario
+      - name: Run the console smoke scenario
         working-directory: web/console
         run: node e2e/console.smoke.mjs
+
+      # The portal is a separate origin and a separate identity client; the same helper script starts
+      # it, so the redirect flow is exercised exactly as a customer would.
+      - name: Start the portal
+        working-directory: web/portal
+        run: |
+          set -euo pipefail
+          nohup npm run dev -- --host 0.0.0.0 > /tmp/portal.log 2>&1 &
+          echo $! > /tmp/portal.pid
+          for attempt in $(seq 1 60); do
+            if curl --silent --fail http://localhost:5174/ > /dev/null; then
+              echo "portal is live"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "the portal did not start" >&2
+          cat /tmp/portal.log >&2
+          exit 1
+
+      - name: Run the portal smoke scenario
+        working-directory: web/portal
+        run: node e2e/portal.smoke.mjs
 
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: console-screenshots
-          path: docs/console-*.png
+          name: ui-screenshots
+          path: |
+            docs/console-*.png
+            docs/portal-*.png
           if-no-files-found: warn
 
       - name: Service logs

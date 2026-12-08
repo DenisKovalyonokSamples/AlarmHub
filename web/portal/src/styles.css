@@ -139,3 +139,46 @@ header {
   color: #fca5a5;
   font-size: 13px;
 }
+
+.history {
+  margin-top: 32px;
+  display: grid;
+  gap: 10px;
+}
+
+.history h2 {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+  margin: 0;
+}
+
+.incidents {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.incident {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: #111827;
+  border: 1px solid #1f2937;
+  border-left: 4px solid #334155;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 13px;
+}
+
+.incident.severity-alarm {
+  border-left-color: #dc2626;
+}
+
+.incident.severity-warning {
+  border-left-color: #d97706;
+}
