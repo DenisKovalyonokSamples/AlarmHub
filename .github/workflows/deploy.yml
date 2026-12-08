@@ -139,7 +139,67 @@ jobs:
             --name "${{ steps.firewall.outputs.server }}" \
             --rule-name "${{ steps.firewall.outputs.rule }}" --yes > /dev/null || true
 
+      # The bundles are environment-agnostic: /config.json carries the addresses, so the same artifact
+      # can be redeployed against another environment without a rebuild.
+      - name: Build the browser apps
+        run: |
+          set -euo pipefail
+          api=$(jq -r .apiUrl.value outputs.json)
+          identity=$(jq -r .identityUrl.value outputs.json)
+          processing=$(jq -r .processingUrl.value outputs.json)
+          notifications=$(jq -r .notificationsUrl.value outputs.json)
+
+          npm ci --prefix web/console
+          npm ci --prefix web/portal
+
+          npm run build --prefix web/console
+          npm run build --prefix web/portal
+
+          write_config() {
+            local file="$1" body="$2"
+            printf '%s\n' "$body" > "$file"
+          }
+
+          write_config web/console/dist/config.json "{
+            \"apiBaseUrl\": \"https://$api\",
+            \"processingBaseUrl\": \"https://$processing\",
+            \"notificationsBaseUrl\": \"https://$notifications\",
+            \"identityUrl\": \"https://$identity\"
+          }"
+
+          write_config web/portal/dist/config.json "{
+            \"apiBaseUrl\": \"https://$api\",
+            \"identityUrl\": \"https://$identity\"
+          }"
+
+          cat web/console/dist/config.json web/portal/dist/config.json
+
+      - name: Deploy the console
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_CONSOLE }}
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          action: upload
+          app_location: web/console/dist
+          api_location: ""
+          output_location: ""
+          skip_app_build: true
+
+      - name: Deploy the portal
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_PORTAL }}
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          action: upload
+          app_location: web/portal/dist
+          api_location: ""
+          output_location: ""
+          skip_app_build: true
+
       - name: Report the endpoints
         if: always()
-        run: cat outputs.json
+        run: |
+          cat outputs.json
+          jq -r '"console: \(.consoleUrl.value)\nportal:  \(.portalUrl.value)"' outputs.json
+
 

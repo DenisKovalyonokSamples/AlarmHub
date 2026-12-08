@@ -23,7 +23,7 @@ This is a portfolio deployment, not a production landing zone. Before a real cus
   internal-only ingress behind API Management or Front Door;
 - one managed identity per service instead of a shared one;
 - zone redundancy, geo-restore and PITR retention beyond 7 days;
-- the React console, which is a static site and belongs on Static Web Apps or a CDN;
+- a custom domain and a CDN in front of the two static sites;
 - alerts and dashboards in Azure Monitor.
 
 The comments in the templates mark these gaps so a reviewer sees them as decisions, not oversights.
@@ -58,6 +58,27 @@ az deployment group create `
 # 5. Read the endpoints
 az deployment group show -g rg-alarmhub -n main --query properties.outputs
 ```
+
+## The two browser applications
+
+`web.bicep` creates `alarmhub-console` and `alarmhub-portal` as Static Web Apps. They are free, need no
+runtime and are deployed by uploading the built bundle, which is exactly what the pipeline does:
+
+1. `npm ci` and `npm run build` for both apps;
+2. `/config.json` is written into `dist/` with the addresses of this environment, so the same bundle
+   can be redeployed elsewhere without a rebuild;
+3. `Azure/static-web-apps-deploy` uploads `web/console/dist` and `web/portal/dist`.
+
+The services allow these two origins through `Cors__AllowedOrigins__0/__1`, which the template fills
+from the static site host names, so CORS follows the deployment instead of a hardcoded list.
+
+Two repository secrets hold the deployment tokens, taken from `az staticwebapp secrets list
+--name alarmhub-console --query properties.apiKey -o tsv` (and the portal equivalent):
+
+| Secret | Used by |
+|---|---|
+| `AZURE_STATIC_WEB_APPS_API_TOKEN_CONSOLE` | upload of the console bundle |
+| `AZURE_STATIC_WEB_APPS_API_TOKEN_PORTAL` | upload of the portal bundle |
 
 The deployment creates the databases but not their schema: the pipeline runs
 `dotnet ef database update` per service (see `.github/workflows/deploy.yml`), which is why the

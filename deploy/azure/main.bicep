@@ -1,4 +1,4 @@
-// AlarmHub on Azure Container Apps.
+﻿// AlarmHub on Azure Container Apps.
 //
 // One file on purpose: the whole environment (registry, database, broker, secrets and the five
 // services) is visible at once, which keeps the review honest for a portfolio-sized system.
@@ -30,11 +30,12 @@ param postgresAdminPassword string
 @minLength(8)
 param demoClientSecret string
 
-@description('Public origin of the console, used for the CORS allow list.')
-param consoleOrigin string = 'http://localhost:5173'
-
 @description('Address that receives alerts. Leave empty to skip the alert rules.')
 param alertEmail string = ''
+
+
+// Static Web Apps are not offered in every region, so the two sites stay in Western Europe.
+var webLocation = 'westeurope'
 
 var postgresServerName = '${namePrefix}-pg'
 var serviceBusNamespaceName = '${namePrefix}-sb'
@@ -248,7 +249,8 @@ module apps 'apps.bicep' = {
     registryLoginServer: registry.properties.loginServer
     imageTag: imageTag
     keyVaultUri: keyVault.properties.vaultUri
-    consoleOrigin: consoleOrigin
+    consoleOrigin: 'https://${web.outputs.consoleHostName}'
+    portalOrigin: 'https://${web.outputs.portalHostName}'
   }
   dependsOn: [
     keyVaultSecretsUser
@@ -273,6 +275,16 @@ module alerts 'alerts.bicep' = if (!empty(alertEmail)) {
   }
 }
 
+// The browser applications are static: the pipeline uploads the bundle and writes /config.json with
+// the addresses of this environment, so one artifact serves any deployment.
+module web 'web.bicep' = {
+  name: 'alarmhub-web'
+  params: {
+    location: webLocation
+    namePrefix: namePrefix
+  }
+}
+
 output apiUrl string = apps.outputs.apiFqdn
 output identityUrl string = apps.outputs.identityFqdn
 output ingestUrl string = apps.outputs.ingestFqdn
@@ -282,3 +294,6 @@ output registryLoginServer string = registry.properties.loginServer
 output keyVaultName string = keyVault.name
 output postgresHost string = postgresHost
 output serviceBusNamespace string = serviceBus.name
+output consoleUrl string = 'https://${web.outputs.consoleHostName}'
+output portalUrl string = 'https://${web.outputs.portalHostName}'
+

@@ -10,7 +10,11 @@ param identityId string
 param registryLoginServer string
 param imageTag string
 param keyVaultUri string
+@description('Public origin of the operations console.')
 param consoleOrigin string
+
+@description('Public origin of the customer portal.')
+param portalOrigin string
 
 var imageRoot = '${registryLoginServer}/alarmhub'
 
@@ -54,6 +58,9 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'ConnectionStrings__AlarmHub', secretRef: 'postgres' }
             { name: 'Auth__Authority', value: 'https://alarmhub-identity' }
             { name: 'Services__IngestBaseAddress', value: 'http://alarmhub-ingest' }
+            { name: 'Services__ProcessingBaseAddress', value: 'http://alarmhub-processing' }
+            { name: 'Cors__AllowedOrigins__0', value: consoleOrigin }
+            { name: 'Cors__AllowedOrigins__1', value: portalOrigin }
           ]
         }
       ]
@@ -102,6 +109,8 @@ resource identityApp 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' }
             { name: 'ConnectionStrings__Identity', secretRef: 'postgres' }
             { name: 'Identity__DemoClientSecret', secretRef: 'demo-secret' }
+            { name: 'Cors__AllowedOrigins__0', value: consoleOrigin }
+            { name: 'Cors__AllowedOrigins__1', value: portalOrigin }
           ]
         }
       ]
@@ -201,6 +210,8 @@ resource processingApp 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'ConnectionStrings__ServiceBus', secretRef: 'servicebus' }
             { name: 'Services__ApiBaseAddress', value: 'http://alarmhub-api' }
             { name: 'Auth__Authority', value: 'http://alarmhub-identity' }
+            { name: 'Cors__AllowedOrigins__0', value: consoleOrigin }
+            { name: 'Cors__AllowedOrigins__1', value: portalOrigin }
           ]
         }
       ]
@@ -251,7 +262,8 @@ resource notificationsApp 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'ConnectionStrings__ServiceBus', secretRef: 'servicebus' }
             { name: 'Notifications__DefaultRecipient', value: 'operations@alarmhub.example' }
             { name: 'Auth__Authority', value: 'http://alarmhub-identity' }
-            { name: 'Cors__ConsoleOrigin', value: consoleOrigin }
+            { name: 'Cors__AllowedOrigins__0', value: consoleOrigin }
+            { name: 'Cors__AllowedOrigins__1', value: portalOrigin }
           ]
         }
       ]

@@ -212,6 +212,10 @@ for every connection string, and a shared managed identity that pulls images and
 services read their configuration through `secretRef`, so no connection string appears in the
 deployment history.
 
+The console and the portal are deployed as two Static Web Apps. The same bundle serves every
+environment: the pipeline writes `/config.json` with that deployment's addresses, and the services take
+their CORS allow list from the static site host names in the template.
+
 [docs: deploy/azure/README.md](deploy/azure/README.md) covers the parameters, the manual
 `.github/workflows/deploy.yml` run (images, infrastructure, migrations) and the hardening that a
 production landing zone would add on top.
