@@ -43,6 +43,41 @@ jobs:
       - name: Integration tests
         run: dotnet test tests/AlarmHub.IntegrationTests/AlarmHub.IntegrationTests.csproj -c Release --no-build
 
+  build-web:
+    name: Build the browser apps
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            web/console/package-lock.json
+            web/portal/package-lock.json
+
+      # The bundles are what the deployment uploads, so they are built here instead of only in the
+      # e2e job: a type error must fail the pull request, not the release.
+      - name: Build the console
+        working-directory: web/console
+        run: npm ci && npm run build
+
+      - name: Build the portal
+        working-directory: web/portal
+        run: npm ci && npm run build
+
+      # /config.json is part of the contract with the deployment: without it the app falls back to
+      # localhost and the site is useless in Azure.
+      - name: Check the bundles
+        run: |
+          set -euo pipefail
+          for app in console portal; do
+            test -f "web/$app/dist/index.html"
+            test -f "web/$app/dist/config.json"
+            echo "web/$app/dist: $(du -sh "web/$app/dist" | cut -f1)"
+          done
+
   docker:
     name: Docker image (${{ matrix.service }})
     runs-on: ubuntu-latest

@@ -5,15 +5,19 @@ import { loadRuntimeConfig } from "./config";
 import "./styles.css";
 
 // Configuration is loaded before the first render: an address that arrives late would make the first
-// request hit the fallback host.
-const config = await loadRuntimeConfig();
+// request hit the fallback host. The promise is handled in an IIFE instead of top-level await so the
+// bundle keeps the default browser target.
+void loadRuntimeConfig().then((config) => {
+  const root = createRoot(document.getElementById("root")!);
 
-if (!config.apiBaseUrl) {
-  throw new Error("The console could not resolve its API address; check /config.json.");
-}
+  if (!config.apiBaseUrl) {
+    root.render(<p className="error">The console could not resolve its API address; check /config.json.</p>);
+    return;
+  }
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>
-);
+  root.render(
+    <StrictMode>
+      <App />
+    </StrictMode>
+  );
+});

@@ -1,4 +1,4 @@
-## Build results
+﻿## Build results
 [Bb]in/
 [Oo]bj/
 [Ll]og/
@@ -52,5 +52,9 @@ Desktop.ini
 ## Frontend
 node_modules/
 dist/
+
+# TypeScript incremental build state written by 	sc -b.
+*.tsbuildinfo
 *.tmpdir/
 *.local
+
