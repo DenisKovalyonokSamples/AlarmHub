@@ -101,12 +101,16 @@ internal static class AuthorizationEndpoint
 
         identity.AddClaim(new Claim(Claims.Subject, username));
         identity.AddClaim(new Claim(Claims.Name, username));
+
+        // The customer portal resolves its customer from the signed-in e-mail, so the claim must travel
+        // in the access token (the API never trusts the request body for identity).
+        identity.AddClaim(new Claim(Claims.Email, username));
         identity.SetScopes(request.GetScopes());
 
         // The console needs an id token as well as an access token, so the name goes to both.
         identity.SetDestinations(static claim => claim.Type switch
         {
-            Claims.Name or Claims.Subject => [Destinations.AccessToken, Destinations.IdentityToken],
+            Claims.Name or Claims.Subject or Claims.Email => [Destinations.AccessToken, Destinations.IdentityToken],
             _ => [Destinations.AccessToken]
         });
 

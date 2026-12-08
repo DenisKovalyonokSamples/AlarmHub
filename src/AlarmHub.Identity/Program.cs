@@ -33,7 +33,7 @@ builder.Services
 // The React console runs on the Vite dev server during development and calls the token endpoint
 // directly, so the origin must be allowed explicitly.
 builder.Services.AddCors(options => options.AddPolicy("console", policy => policy
-    .WithOrigins("http://localhost:5173")
+    .WithOrigins("http://localhost:5173", "http://localhost:5174")
     .AllowAnyHeader()
     .AllowAnyMethod()));
 

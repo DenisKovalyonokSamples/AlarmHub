@@ -155,6 +155,26 @@ npm run dev            # http://localhost:5173
 simulated alarm, acknowledge, close, overview, directory, zones, deliveries, retry) and runs in the
 Console E2E workflow on every push that touches the platform.
 
+## Customer portal
+
+`web/portal` is a second, deliberately small SPA for the site owner: it lists the panels registered
+to their account and arms or disarms them. It has its own identity registration
+(`alarmhub-portal-spa`), its own origin (port 5174) and only the `portal.read` / `portal.write`
+scopes, so a portal token cannot reach the operations endpoints and a console token cannot read
+customer data.
+
+![Customer portal](docs/portal-armed.png)
+
+```powershell
+cd web/portal
+npm install
+npm run dev            # http://localhost:5174
+```
+
+The API resolves the customer from the e-mail claim of the signed-in account and filters every query
+by it; a panel of another customer answers 404, not 403, because its existence is none of the caller's
+business.
+
 ## Tests
 
 ```bash

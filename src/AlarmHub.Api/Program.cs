@@ -22,9 +22,9 @@ builder.Services.AddOpenApi();
 
 builder.Services.AddHealthChecks();
 
-// The React console reads panels and asks for simulated alarms from the browser.
+// The console (5173) and the customer portal (5174) both call this API from the browser.
 builder.Services.AddCors(options => options.AddPolicy("console", policy => policy
-    .WithOrigins("http://localhost:5173")
+    .WithOrigins("http://localhost:5173", "http://localhost:5174")
     .AllowAnyHeader()
     .AllowAnyMethod()));
 
@@ -67,6 +67,11 @@ builder.Services.AddAuthorization(options =>
     // the whole string. Each endpoint asks for the narrowest scope it needs.
     options.AddPolicy("alarms.read", policy => policy.RequireAssertion(context => HasScope(context.User, "alarms.read")));
     options.AddPolicy("alarms.write", policy => policy.RequireAssertion(context => HasScope(context.User, "alarms.write")));
+
+    // The customer portal is a separate audience: a console token cannot read customer data and a
+    // portal token cannot touch the operations endpoints.
+    options.AddPolicy("portal.read", policy => policy.RequireAssertion(context => HasScope(context.User, "portal.read")));
+    options.AddPolicy("portal.write", policy => policy.RequireAssertion(context => HasScope(context.User, "portal.write")));
 });
 
 static bool HasScope(System.Security.Claims.ClaimsPrincipal user, string scope) =>
@@ -131,6 +136,7 @@ app.MapHealthChecks("/health/ready");
 app.MapCustomersEndpoints();
 app.MapSitesEndpoints();
 app.MapPanelsEndpoints();
+app.MapPortalEndpoints();
 
 // Service-to-service routes: reachable only inside the platform network, never through the gateway.
 app.MapInternalPanelsEndpoints();
