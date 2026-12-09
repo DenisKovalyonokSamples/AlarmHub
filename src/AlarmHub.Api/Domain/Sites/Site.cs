@@ -1,4 +1,4 @@
-namespace AlarmHub.Api.Domain.Sites;
+﻿namespace AlarmHub.Api.Domain.Sites;
 
 /// <summary>
 /// A protected location (home or business) that owns alarm panels and sensors.
@@ -87,6 +87,18 @@ public sealed class Site
         };
     }
 
+    /// <summary>Renames the site; the customer owns the name, the platform only validates it.</summary>
+    /// <param name="name">New display name.</param>
+    public void Rename(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new ArgumentException("Site name is required.", nameof(name));
+        }
+
+        Name = name.Trim();
+    }
+
     /// <summary>Sets the quiet-hours window; null removes it.</summary>
     /// <param name="quietHours">Window to apply, or null to notify around the clock.</param>
     public void SetQuietHours(QuietHours? quietHours) => QuietHours = quietHours;
@@ -126,3 +138,4 @@ public sealed class Site
         }
     }
 }
+

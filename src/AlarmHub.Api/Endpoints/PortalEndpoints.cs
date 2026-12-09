@@ -1,4 +1,4 @@
-using AlarmHub.Api.Domain.Customers;
+﻿using AlarmHub.Api.Domain.Customers;
 using AlarmHub.Api.Domain.Panels;
 using AlarmHub.Api.Domain.Sites;
 using AlarmHub.Api.Infrastructure.Incidents;
@@ -53,6 +53,21 @@ internal static class PortalEndpoints
         group.MapDelete("/sites/{siteId:guid}/contacts/{contactId:guid}", RemoveContactAsync)
             .WithName("RemovePortalSiteContact")
             .WithSummary("Removes a contact from one of the customer's sites")
+            .RequireAuthorization("portal.write");
+
+        group.MapPut("/sites/{siteId:guid}", RenameSiteAsync)
+            .WithName("RenamePortalSite")
+            .WithSummary("Renames one of the customer's sites")
+            .RequireAuthorization("portal.write");
+
+        group.MapPut("/sites/{siteId:guid}/quiet-hours", SetQuietHoursAsync)
+            .WithName("SetPortalSiteQuietHours")
+            .WithSummary("Sets the window during which only alarms reach the customer")
+            .RequireAuthorization("portal.write");
+
+        group.MapDelete("/sites/{siteId:guid}/quiet-hours", ClearQuietHoursAsync)
+            .WithName("ClearPortalSiteQuietHours")
+            .WithSummary("Removes the quiet-hours window")
             .RequireAuthorization("portal.write");
 
         group.MapPost("/panels/{panelId:guid}/arm", (Guid panelId, ClaimsPrincipal user, AlarmHubDbContext db, TimeProvider clock, CancellationToken ct) =>
@@ -143,6 +158,123 @@ internal static class PortalEndpoints
             await incidentDirectory.GetTimelineAsync(incidentId, cancellationToken);
 
         return TypedResults.Ok(timeline);
+    }
+
+    /// <summary>Renames one of the customer's sites.</summary>
+    private static async Task<Results<Ok<SiteNamePayload>, NotFound, BadRequest<string>, ProblemHttpResult>> RenameSiteAsync(
+        Guid siteId,
+        RenameSiteRequest request,
+        ClaimsPrincipal user,
+        AlarmHubDbContext dbContext,
+        CancellationToken cancellationToken)
+    {
+        Guid? customerId = await ResolveCustomerIdAsync(user, dbContext, cancellationToken);
+
+        if (customerId is null)
+        {
+            return TypedResults.Problem(
+                "No customer is linked to this account.",
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        Site? site = await dbContext.Sites
+            .SingleOrDefaultAsync(
+                candidate => candidate.Id == siteId && candidate.CustomerId == customerId,
+                cancellationToken);
+
+        if (site is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        string name = (request.Name ?? string.Empty).Trim();
+
+        if (name.Length is 0 or > 200)
+        {
+            return TypedResults.BadRequest("A site name must be between 1 and 200 characters.");
+        }
+
+        site.Rename(name);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return TypedResults.Ok(new SiteNamePayload(site.Id, site.Name));
+    }
+
+    /// <summary>Sets the quiet-hours window of one of the customer's sites.</summary>
+    private static async Task<Results<Ok<QuietHoursView>, NotFound, BadRequest<string>, ProblemHttpResult>> SetQuietHoursAsync(
+        Guid siteId,
+        SetPortalQuietHoursRequest request,
+        ClaimsPrincipal user,
+        AlarmHubDbContext dbContext,
+        CancellationToken cancellationToken)
+    {
+        Guid? customerId = await ResolveCustomerIdAsync(user, dbContext, cancellationToken);
+
+        if (customerId is null)
+        {
+            return TypedResults.Problem(
+                "No customer is linked to this account.",
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        Site? site = await dbContext.Sites
+            .SingleOrDefaultAsync(
+                candidate => candidate.Id == siteId && candidate.CustomerId == customerId,
+                cancellationToken);
+
+        if (site is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (!TimeOnly.TryParse(request.Start, out TimeOnly start) || !TimeOnly.TryParse(request.End, out TimeOnly end))
+        {
+            return TypedResults.BadRequest("Start and end must be times such as 23:00 and 07:00.");
+        }
+
+        if (start == end)
+        {
+            return TypedResults.BadRequest("A quiet window must have a length.");
+        }
+
+        site.SetQuietHours(QuietHours.Create(start, end));
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return TypedResults.Ok(new QuietHoursView(
+            start.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+            end.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
+    /// <summary>Removes the quiet-hours window of one of the customer's sites.</summary>
+    private static async Task<Results<NoContent, NotFound, ProblemHttpResult>> ClearQuietHoursAsync(
+        Guid siteId,
+        ClaimsPrincipal user,
+        AlarmHubDbContext dbContext,
+        CancellationToken cancellationToken)
+    {
+        Guid? customerId = await ResolveCustomerIdAsync(user, dbContext, cancellationToken);
+
+        if (customerId is null)
+        {
+            return TypedResults.Problem(
+                "No customer is linked to this account.",
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        Site? site = await dbContext.Sites
+            .SingleOrDefaultAsync(
+                candidate => candidate.Id == siteId && candidate.CustomerId == customerId,
+                cancellationToken);
+
+        if (site is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        site.SetQuietHours(null);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return TypedResults.NoContent();
     }
 
     /// <summary>Lists the alert contacts of one of the customer's sites.</summary>
@@ -307,7 +439,12 @@ internal static class PortalEndpoints
                 row.panel.ArmedState.ToString(),
                 row.panel.ArmedStateChangedAt,
                 row.site.Name,
-                row.site.Address.Street))
+                row.site.Address.Street,
+                row.site.QuietHours == null
+                    ? null
+                    : new QuietHoursView(
+                        row.site.QuietHours.Start.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+                        row.site.QuietHours.End.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture))))
             .ToListAsync(cancellationToken);
 
         return TypedResults.Ok<IReadOnlyCollection<PortalPanelResponse>>(panels);
@@ -360,7 +497,12 @@ internal static class PortalEndpoints
             row.Panel.ArmedState.ToString(),
             row.Panel.ArmedStateChangedAt,
             row.Site.Name,
-            row.Site.Address.Street));
+            row.Site.Address.Street,
+            row.Site.QuietHours == null
+                ? null
+                : new QuietHoursView(
+                    row.Site.QuietHours.Start.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+                    row.Site.QuietHours.End.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture))));
     }
 
     /// <summary>
@@ -389,6 +531,16 @@ internal static class PortalEndpoints
             .SingleOrDefaultAsync(cancellationToken);
     }
 
+    /// <summary>Site name returned after a rename.</summary>
+    /// <param name="Id">Site identifier.</param>
+    /// <param name="Name">New name.</param>
+    internal sealed record SiteNamePayload(Guid Id, string Name);
+
+    /// <summary>Quiet-hours window shown in the portal.</summary>
+    /// <param name="Start">Window start, <c>HH:mm</c>.</param>
+    /// <param name="End">Window end, <c>HH:mm</c>.</param>
+    internal sealed record QuietHoursView(string Start, string End);
+
     /// <summary>Contact row shown in the portal.</summary>
     /// <param name="Id">Contact identifier.</param>
     /// <param name="Name">Display name.</param>
@@ -405,6 +557,7 @@ internal static class PortalEndpoints
     /// <param name="ArmedStateChangedAt">Moment the arming state changed.</param>
     /// <param name="SiteName">Site the panel protects.</param>
     /// <param name="Street">Street of the site.</param>
+    /// <param name="SiteQuietHours">Window during which only alarms reach the customer, or null.</param>
     internal sealed record PortalPanelResponse(
         Guid Id,
         Guid SiteId,
@@ -414,10 +567,22 @@ internal static class PortalEndpoints
         string ArmedState,
         DateTimeOffset? ArmedStateChangedAt,
         string SiteName,
-        string Street);
+        string Street,
+        QuietHoursView? SiteQuietHours);
 }
 
 /// <summary>Payload accepted by the portal when adding an alert contact.</summary>
 /// <param name="Name">Display name.</param>
 /// <param name="Email">Address that receives alerts.</param>
 internal sealed record AddContactRequest(string? Name, string? Email);
+
+/// <summary>Payload accepted when the customer renames a site.</summary>
+/// <param name="Name">New display name.</param>
+internal sealed record RenameSiteRequest(string? Name);
+
+/// <summary>Payload accepted when the customer sets quiet hours.</summary>
+/// <param name="Start">Window start, for example <c>23:00</c>.</param>
+/// <param name="End">Window end, for example <c>07:00</c>.</param>
+internal sealed record SetPortalQuietHoursRequest(string? Start, string? End);
+
+

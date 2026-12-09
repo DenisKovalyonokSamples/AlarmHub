@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   addContact,
+  clearQuietHours,
+  renameSite,
+  setQuietHours,
   getTimeline,
   listContacts,
   removeContact,
@@ -28,6 +31,7 @@ export function App() {
   const [timeline, setTimeline] = useState<PortalTimelineEntry[]>([]);
   const [contacts, setContacts] = useState<Record<string, PortalContact[]>>({});
   const [contactDraft, setContactDraft] = useState<{ siteId: string; name: string; email: string } | null>(null);
+  const [siteDraft, setSiteDraft] = useState<{ siteId: string; name: string; quietStart: string; quietEnd: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -121,6 +125,60 @@ export function App() {
     } catch (caught) {
       setTimeline([]);
       setError(caught instanceof Error ? caught.message : "Loading the incident timeline failed");
+    }
+  }
+
+  /** Renames a site and refreshes the panel list, which carries the name. */
+  async function submitSiteName(siteId: string, name: string) {
+    if (!token) {
+      return;
+    }
+
+    setError(null);
+
+    try {
+      await renameSite(token, siteId, name);
+      setPanels((current) => current.map((panel) => (panel.siteId === siteId ? { ...panel, siteName: name } : panel)));
+      setSiteDraft(null);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Renaming the site failed");
+    }
+  }
+
+  /** Saves the quiet window and refreshes the panel that shows it. */
+  async function submitQuietHours(siteId: string, start: string, end: string) {
+    if (!token) {
+      return;
+    }
+
+    setError(null);
+
+    try {
+      const saved = await setQuietHours(token, siteId, start, end);
+      setPanels((current) =>
+        current.map((panel) => (panel.siteId === siteId ? { ...panel, siteQuietHours: saved } : panel))
+      );
+      setSiteDraft(null);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Saving quiet hours failed");
+    }
+  }
+
+  /** Removes the quiet window. */
+  async function removeQuietHours(siteId: string) {
+    if (!token) {
+      return;
+    }
+
+    setError(null);
+
+    try {
+      await clearQuietHours(token, siteId);
+      setPanels((current) =>
+        current.map((panel) => (panel.siteId === siteId ? { ...panel, siteQuietHours: null } : panel))
+      );
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Removing quiet hours failed");
     }
   }
 
@@ -284,6 +342,75 @@ export function App() {
                   Add contact
                 </button>
               )}
+
+              <div className="site-settings">
+                <span className="muted">Site settings</span>
+
+                {siteDraft?.siteId === panel.siteId ? (
+                  <form
+                    className="contact-form"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void submitSiteName(panel.siteId, siteDraft.name);
+                    }}
+                  >
+                    <input
+                      placeholder="Site name"
+                      value={siteDraft.name}
+                      onChange={(event) => setSiteDraft({ ...siteDraft, name: event.target.value })}
+                    />
+                    <button type="submit">Save name</button>
+                    <button type="button" className="ghost small" onClick={() => setSiteDraft(null)}>
+                      Cancel
+                    </button>
+                  </form>
+                ) : (
+                  <button
+                    className="ghost small"
+                    onClick={() =>
+                      setSiteDraft({
+                        siteId: panel.siteId,
+                        name: panel.siteName,
+                        quietStart: panel.siteQuietHours?.start ?? "23:00",
+                        quietEnd: panel.siteQuietHours?.end ?? "07:00"
+                      })
+                    }
+                  >
+                    Rename / quiet hours
+                  </button>
+                )}
+
+                {siteDraft?.siteId === panel.siteId && (
+                  <form
+                    className="contact-form"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void submitQuietHours(panel.siteId, siteDraft.quietStart, siteDraft.quietEnd);
+                    }}
+                  >
+                    <input
+                      type="time"
+                      value={siteDraft.quietStart}
+                      onChange={(event) => setSiteDraft({ ...siteDraft, quietStart: event.target.value })}
+                    />
+                    <input
+                      type="time"
+                      value={siteDraft.quietEnd}
+                      onChange={(event) => setSiteDraft({ ...siteDraft, quietEnd: event.target.value })}
+                    />
+                    <button type="submit">Save quiet hours</button>
+                    <button type="button" className="ghost small" onClick={() => void removeQuietHours(panel.siteId)}>
+                      Always awake
+                    </button>
+                  </form>
+                )}
+
+                <span className="muted">
+                  {panel.siteQuietHours
+                    ? `Only alarms between ${panel.siteQuietHours.start} and ${panel.siteQuietHours.end}`
+                    : "Alerts around the clock"}
+                </span>
+              </div>
             </div>
           </li>
         ))}

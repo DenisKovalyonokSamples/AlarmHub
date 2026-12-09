@@ -271,3 +271,20 @@ button.small {
   outline: 2px solid #2563eb;
   outline-offset: 1px;
 }
+
+.site-settings {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid #1f2937;
+  padding-top: 10px;
+}
+
+.contact-form input[type="time"] {
+  min-width: 110px;
+}
+
+.contacts > button,
+.site-settings > button,
+.contact-form > button {
+  justify-self: start;
+}

@@ -191,6 +191,13 @@ The API resolves the customer from the e-mail claim of the signed-in account and
 by it; a panel of another customer answers 404, not 403, because its existence is none of the caller's
 business.
 
+The customer also edits the site from the portal: the display name and the quiet window, with the
+same rules the operator API enforces (another customer's site answers 404, a zero-length window is
+refused). The notification service picks the change up on the next incident — there is nothing to
+redeploy.
+
+![Portal site settings](docs/portal-settings.png)
+
 The portal also shows the customer's **recent alarms**, and expanding one reveals the same timeline the
 operators see (device event, opening, acknowledgement, closure). The API resolves the customer's sites
 and asks processing only for those, through internal routes that never widen the filter: an empty scope

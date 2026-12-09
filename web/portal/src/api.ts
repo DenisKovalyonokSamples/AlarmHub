@@ -5,6 +5,11 @@ import { config } from "./config";
 // The address comes from /config.json at runtime.
 const api = () => config().apiBaseUrl;
 
+export type QuietHours = {
+  start: string;
+  end: string;
+};
+
 export type PortalPanel = {
   id: string;
   siteId: string;
@@ -15,6 +20,7 @@ export type PortalPanel = {
   armedStateChangedAt: string | null;
   siteName: string;
   street: string;
+  siteQuietHours: QuietHours | null;
 };
 
 function authHeaders(token: string): HeadersInit {
@@ -138,5 +144,56 @@ export async function removeContact(token: string, siteId: string, contactId: st
 
   if (!response.ok) {
     throw new Error(`Removing the contact failed with ${response.status}`);
+  }
+}
+
+/** Renames a site the customer owns. */
+export async function renameSite(token: string, siteId: string, name: string): Promise<void> {
+  const response = await fetch(`${api()}/portal/sites/${siteId}`, {
+    method: "PUT",
+    headers: { ...authHeaders(token), "Content-Type": "application/json" },
+    body: JSON.stringify({ name })
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      response.status === 400 ? "A site name must be between 1 and 200 characters." : `Renaming failed with ${response.status}`
+    );
+  }
+}
+
+/** Sets the window during which only alarms may reach the customer. */
+export async function setQuietHours(
+  token: string,
+  siteId: string,
+  start: string,
+  end: string
+): Promise<QuietHours> {
+  const response = await fetch(`${api()}/portal/sites/${siteId}/quiet-hours`, {
+    method: "PUT",
+    headers: { ...authHeaders(token), "Content-Type": "application/json" },
+    body: JSON.stringify({ start, end })
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      response.status === 400
+        ? "Start and end must be different times such as 23:00 and 07:00."
+        : `Saving quiet hours failed with ${response.status}`
+    );
+  }
+
+  return (await response.json()) as QuietHours;
+}
+
+/** Removes the window, returning the site to round-the-clock notification. */
+export async function clearQuietHours(token: string, siteId: string): Promise<void> {
+  const response = await fetch(`${api()}/portal/sites/${siteId}/quiet-hours`, {
+    method: "DELETE",
+    headers: authHeaders(token)
+  });
+
+  if (!response.ok) {
+    throw new Error(`Removing quiet hours failed with ${response.status}`);
   }
 }
