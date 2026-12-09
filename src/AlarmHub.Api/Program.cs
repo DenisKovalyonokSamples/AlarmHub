@@ -108,6 +108,7 @@ builder.Services.AddOpenTelemetry()
             }
         }))
     .WithMetrics(metrics => metrics
+        .AddMeter("AlarmHub.*")
         .AddAspNetCoreInstrumentation()
         .AddOtlpExporter(options =>
         {
@@ -140,6 +141,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 // Liveness answers "is the process alive"; readiness is the endpoint a load balancer should use.
+
 app.MapHealthChecks("/health/live");
 app.MapHealthChecks("/health/ready");
 

@@ -23,5 +23,10 @@ service:
       receivers: [otlp]
       processors: [batch]
       exporters: [debug]
+    # Business counters travel the same way as the spans: printed locally, exported in Azure.
+    metrics:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [debug]
 
 

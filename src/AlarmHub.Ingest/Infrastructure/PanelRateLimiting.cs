@@ -39,6 +39,18 @@ public static class IngestMetrics
         "device_events_throttled",
         unit: "{event}",
         description: "Telemetry events refused because the panel exceeded its rate limit.");
+
+    /// <summary>Counts the events stored and queued for processing.</summary>
+    public static readonly Counter<long> Accepted = new Meter(MeterName).CreateCounter<long>(
+        "device_events_accepted",
+        unit: "{event}",
+        description: "Telemetry events accepted from panels.");
+
+    /// <summary>Counts the events a panel repeated; a retry is normal, a storm is not.</summary>
+    public static readonly Counter<long> Duplicate = new Meter(MeterName).CreateCounter<long>(
+        "device_events_duplicate",
+        unit: "{event}",
+        description: "Telemetry events ignored because the event id was already stored.");
 }
 
 /// <summary>Wires the per-panel limiter into the request pipeline.</summary>

@@ -80,6 +80,7 @@ internal static class DeviceEventsEndpoints
         if (duplicate)
         {
             // Panels retry aggressively; a duplicate is a success, not an error.
+            IngestMetrics.Duplicate.Add(1);
             IngestLog.DuplicateIgnored(logger, request.EventId, request.PanelId);
 
             try
@@ -126,6 +127,7 @@ internal static class DeviceEventsEndpoints
         dbContext.OutboxMessages.Add(outbox);
         await dbContext.SaveChangesAsync(cancellationToken);
 
+        IngestMetrics.Accepted.Add(1);
         IngestLog.EventAccepted(logger, request.EventId, request.Type, request.PanelId);
 
         // The panel just proved it is alive; a failed heartbeat must not fail the accepted event.

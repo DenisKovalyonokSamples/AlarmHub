@@ -128,6 +128,7 @@ public sealed partial class IncidentOpenedConsumer(
                 record.MarkSent(timeProvider.GetUtcNow());
                 await dbContext.SaveChangesAsync(args.CancellationToken);
 
+                NotificationsMetrics.NotificationSent();
                 NotificationsLog.IncidentNotified(logger, incident.IncidentId, record.Recipient);
             }
             catch (Exception exception)
@@ -169,6 +170,7 @@ public sealed partial class IncidentOpenedConsumer(
         if (!NotificationPolicy.MayWakeContacts(incident.Severity, localTime, policy.QuietHours))
         {
             // Quiet hours: keep the customer asleep and leave the incident to the operations inbox.
+            NotificationsMetrics.QuietHoursDeferred();
             NotificationsLog.QuietHoursDeferred(logger, incident.IncidentId, localTime);
             return [fallback];
         }

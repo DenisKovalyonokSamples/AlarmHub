@@ -233,6 +233,26 @@ and are read through `TestSettings`, for the same reason the services read `apps
 environment must not mean editing test code.
 
 
+## Observability
+
+Traces answer "what happened to this alarm"; the counters answer "is the platform behaving". Both
+leave the services through the same OTLP pipeline:
+
+| Meter | Counter | Why it matters |
+|---|---|---|
+| `AlarmHub.Ingest` | `device_events_accepted` | the real traffic a site generates |
+| `AlarmHub.Ingest` | `device_events_duplicate` | panels retry; a flat line means retries are unmanaged |
+| `AlarmHub.Ingest` | `device_events_throttled` | one panel is pushing too hard |
+| `AlarmHub.Processing` | `incidents_opened{severity}` | the alarm mix, and the input to staffing |
+| `AlarmHub.Notifications` | `notifications_sent` | deliveries that actually left |
+| `AlarmHub.Notifications` | `notifications_deferred` | alerts quiet hours kept for the morning |
+
+Locally the collector prints both pipelines, so the counters are visible without any account:
+
+```bash
+docker logs alarmhub-otel 2>&1 | grep -E 'device_events|incidents_opened|notifications_'
+```
+
 ## Deploy to Azure
 
 `deploy/azure` contains the Bicep templates for the whole platform on Azure Container Apps: registry,

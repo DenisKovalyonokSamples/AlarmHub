@@ -1,4 +1,4 @@
-using AlarmHub.Notifications.Endpoints;
+﻿using AlarmHub.Notifications.Endpoints;
 using AlarmHub.Common.Configuration;
 using AlarmHub.Notifications.Infrastructure;
 using AlarmHub.Notifications.Messaging;
@@ -11,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
@@ -101,6 +102,20 @@ builder.Services.AddOpenTelemetry()
             {
                 options.Endpoint = new Uri(endpoint);
             }
+        }))
+    // The same meters leave through OTLP as the traces: the collector prints both locally and the
+    // deployment points the exporter at Application Insights.
+    .WithMetrics(metrics => metrics
+        .AddMeter("AlarmHub.*")
+        .AddAspNetCoreInstrumentation()
+        .AddOtlpExporter(options =>
+        {
+            string? endpoint = builder.Configuration["OpenTelemetry:Endpoint"];
+
+            if (!string.IsNullOrWhiteSpace(endpoint))
+            {
+                options.Endpoint = new Uri(endpoint);
+            }
         }));
 
 WebApplication app = builder.Build();
@@ -137,3 +152,4 @@ app.Run();
 public partial class Program
 {
 }
+

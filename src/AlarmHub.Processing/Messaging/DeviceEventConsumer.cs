@@ -150,6 +150,7 @@ public sealed partial class DeviceEventConsumer(
         await dbContext.SaveChangesAsync(args.CancellationToken);
         await args.CompleteMessageAsync(args.Message, args.CancellationToken);
 
+        ProcessingMetrics.IncidentOpened(incident.Severity.ToString());
         ProcessingLog.IncidentOpened(logger, incident.Id, incident.Severity, incident.SiteId, deviceEvent.EventId);
     }
 
