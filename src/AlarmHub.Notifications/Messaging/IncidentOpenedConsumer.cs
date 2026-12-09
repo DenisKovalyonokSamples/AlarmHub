@@ -21,7 +21,7 @@ namespace AlarmHub.Notifications.Messaging;
 /// <param name="processor">Processor bound to the notifications subscription.</param>
 /// <param name="scopeFactory">Scope factory for the DbContext.</param>
 /// <param name="sender">Delivery provider.</param>
-/// <param name="contacts">Directory of the people configured for a site.</param>
+/// <param name="policies">Directory of the site policy: contacts and quiet hours.</param>
 /// <param name="configuration">Configuration holding the fallback recipient.</param>
 /// <param name="timeProvider">Clock.</param>
 /// <param name="logger">Logger.</param>
@@ -29,7 +29,7 @@ public sealed partial class IncidentOpenedConsumer(
     ServiceBusProcessor processor,
     IServiceScopeFactory scopeFactory,
     INotificationSender sender,
-    ISiteContactDirectory contacts,
+    ISitePolicyDirectory policies,
     IConfiguration configuration,
     TimeProvider timeProvider,
     ILogger<IncidentOpenedConsumer> logger)
@@ -148,21 +148,45 @@ public sealed partial class IncidentOpenedConsumer(
 
     /// <summary>
     /// Resolves who should receive the alert: the site contacts, or the operations inbox when the
-    /// customer has not configured anybody yet.
+    /// customer has not configured anybody yet or the site is inside its quiet hours.
     /// </summary>
     private async Task<IReadOnlyCollection<string>> ResolveRecipientsAsync(
         IncidentOpenedV1 incident,
         CancellationToken cancellationToken)
     {
-        IReadOnlyCollection<string> configured = await contacts.GetEmailsAsync(incident.SiteId, cancellationToken);
+        SiteNotificationPolicy policy = await policies.GetPolicyAsync(incident.SiteId, cancellationToken);
+        string fallback = configuration.GetRequiredValue("Notifications:DefaultRecipient");
 
-        if (configured.Count > 0)
+        if (policy.Contacts.Count == 0)
         {
-            return configured;
+            return [fallback];
         }
 
-        string fallback = configuration.GetRequiredValue("Notifications:DefaultRecipient");
-        return [fallback];
+        // The site's own clock decides whether it is night there, not the server's.
+        TimeOnly localTime = TimeOnly.FromDateTime(
+            TimeZoneInfo.ConvertTime(timeProvider.GetUtcNow(), ResolveTimeZone(policy.TimeZoneId)).DateTime);
+
+        if (!NotificationPolicy.MayWakeContacts(incident.Severity, localTime, policy.QuietHours))
+        {
+            // Quiet hours: keep the customer asleep and leave the incident to the operations inbox.
+            NotificationsLog.QuietHoursDeferred(logger, incident.IncidentId, localTime);
+            return [fallback];
+        }
+
+        return policy.Contacts;
+    }
+
+    /// <summary>Resolves the site's IANA time zone, falling back to UTC when the platform cannot.</summary>
+    private static TimeZoneInfo ResolveTimeZone(string timeZoneId)
+    {
+        try
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
+        }
+        catch (Exception exception) when (exception is TimeZoneNotFoundException or InvalidTimeZoneException)
+        {
+            return TimeZoneInfo.Utc;
+        }
     }
 
     /// <summary>Builds the plain-text notification body.</summary>

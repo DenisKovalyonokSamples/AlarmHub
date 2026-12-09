@@ -149,8 +149,11 @@ site's own time zone). Inside the window only alarm-severity incidents may wake 
 stays in the queue for the morning. The window wraps around midnight, and a zero-length window is
 refused rather than silently meaning "quiet all day".
 
-The API stores and returns the window today; teaching the notification service to honour it is the
-next step on the roadmap.
+Delivery honours the window: the notification service reads the site policy
+(`/internal/sites/{id}/notification-policy`), converts the current time into the site's zone and wakes
+the contacts only for alarm-severity incidents. Everything else inside the window goes to the
+operations inbox, so a tamper at 03:00 does not cost the customer a night's sleep while a break-in
+still calls.
 
 Arming decides what an alarm is: zone activity on an **armed** panel opens an incident, the same
 activity on a **disarmed** panel is stored with the raw telemetry but does not page anyone. Panels

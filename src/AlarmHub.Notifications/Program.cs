@@ -28,7 +28,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 // The provider is swappable: the log sender is used until a real e-mail provider is configured.
 // Contacts live in the API; the notification service reads them at send time and falls back to the
 // operations inbox when the directory is unreachable.
-builder.Services.AddHttpClient<ISiteContactDirectory, HttpSiteContactDirectory>(client =>
+builder.Services.AddHttpClient<ISitePolicyDirectory, HttpSitePolicyDirectory>(client =>
     client.BaseAddress = new Uri(builder.Configuration.GetRequiredValue("Services:ApiBaseAddress")));
 
 builder.Services.AddSingleton<INotificationSender, LogNotificationSender>();

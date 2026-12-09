@@ -40,13 +40,56 @@ internal static class InternalPanelsEndpoints
 
         // Contacts are read by the notification service when an incident opens, so they travel on the
         // internal prefix instead of the public API.
-        app.MapGroup("/internal/sites")
+        RouteGroupBuilder sites = app.MapGroup("/internal/sites")
             .WithTags("Internal")
-            .ExcludeFromDescription()
-            .MapGet("/{siteId:guid}/contacts", ListContactsAsync)
+            .ExcludeFromDescription();
+
+        sites.MapGet("/{siteId:guid}/contacts", ListContactsAsync)
             .WithName("GetSiteContacts");
 
+        sites.MapGet("/{siteId:guid}/notification-policy", GetNotificationPolicyAsync)
+            .WithName("GetSiteNotificationPolicy");
+
         return app;
+    }
+
+    /// <summary>
+    /// Returns everything the notification service needs to decide who to wake for a site.
+    /// </summary>
+    /// <remarks>
+    /// One call instead of two: the policy is read whenever an incident opens, and splitting it would
+    /// double the chance of a partial answer.
+    /// </remarks>
+    private static async Task<Ok<SiteNotificationPolicyResponse>> GetNotificationPolicyAsync(
+        Guid siteId,
+        AlarmHubDbContext dbContext,
+        CancellationToken cancellationToken)
+    {
+        var site = await dbContext.Sites
+            .AsNoTracking()
+            .Where(candidate => candidate.Id == siteId)
+            .Select(candidate => new
+            {
+                candidate.TimeZoneId,
+                candidate.QuietHours
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        List<SiteContactEntry> contacts = await dbContext.SiteContacts
+            .AsNoTracking()
+            .Where(contact => contact.SiteId == siteId)
+            .OrderBy(contact => contact.CreatedAt)
+            .Select(contact => new SiteContactEntry(contact.Id, contact.Name, contact.Email))
+            .ToListAsync(cancellationToken);
+
+        QuietHoursEntry? quietHours = site?.QuietHours is null
+            ? null
+            : new QuietHoursEntry(site.QuietHours.Start, site.QuietHours.End);
+
+        return TypedResults.Ok(new SiteNotificationPolicyResponse(
+            contacts,
+            quietHours,
+            site?.TimeZoneId ?? "UTC"));
     }
 
     /// <summary>
@@ -70,6 +113,20 @@ internal static class InternalPanelsEndpoints
 
         return TypedResults.Ok<IReadOnlyCollection<SiteContactEntry>>(contacts);
     }
+
+    /// <summary>Policy returned to the notification service.</summary>
+    /// <param name="Contacts">Configured addresses.</param>
+    /// <param name="QuietHours">Window during which only alarms may wake them, or null.</param>
+    /// <param name="TimeZoneId">IANA time zone of the site.</param>
+    internal sealed record SiteNotificationPolicyResponse(
+        IReadOnlyCollection<SiteContactEntry> Contacts,
+        QuietHoursEntry? QuietHours,
+        string TimeZoneId);
+
+    /// <summary>Quiet-hours window as returned to service-to-service callers.</summary>
+    /// <param name="Start">Window start.</param>
+    /// <param name="End">Window end.</param>
+    internal sealed record QuietHoursEntry(TimeOnly Start, TimeOnly End);
 
     /// <summary>Contact row returned to service-to-service callers.</summary>
     /// <param name="Id">Contact identifier.</param>

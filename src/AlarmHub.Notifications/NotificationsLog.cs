@@ -53,12 +53,20 @@ internal static partial class NotificationsLog
         Message = "Incident {IncidentId} notification sent to {Recipient}")]
     public static partial void IncidentNotified(ILogger logger, Guid incidentId, string recipient);
 
+    /// <summary>Logs that quiet hours diverted an incident to the operations inbox.</summary>
+    /// <param name="logger">Logger.</param>
+    /// <param name="incidentId">Incident identifier.</param>
+    /// <param name="localTime">Local time that fell inside the window.</param>
+    [LoggerMessage(EventId = 3007, Level = LogLevel.Information,
+        Message = "Incident {IncidentId} fell inside quiet hours at {LocalTime}; routed to the operations inbox.")]
+    public static partial void QuietHoursDeferred(ILogger logger, Guid incidentId, TimeOnly localTime);
+
     /// <summary>Transport-level failure.</summary>
     /// <param name="logger">Logger.</param>
     /// <param name="exception">Failure.</param>
     /// <param name="entityPath">Entity path.</param>
     /// <param name="errorSource">Error source.</param>
-    [LoggerMessage(EventId = 3007, Level = LogLevel.Error,
+    [LoggerMessage(EventId = 3008, Level = LogLevel.Error,
         Message = "Service Bus error in {EntityPath} ({ErrorSource})")]
     public static partial void ServiceBusError(ILogger logger, Exception exception, string entityPath, string errorSource);
 }
