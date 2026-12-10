@@ -176,6 +176,10 @@ npm run dev            # http://localhost:5173
 simulated alarm, acknowledge, close, overview, directory, zones, deliveries, retry) and runs in the
 Console E2E workflow on every push that touches the platform.
 
+Both browser applications are public OAuth clients of the same identity service, so the
+authorization-code flow with PKCE lives once in `web/shared/auth.ts`; each app only supplies its client
+id, scopes and storage namespace.
+
 ## Customer portal
 
 `web/portal` is a second, deliberately small SPA for the site owner: it lists the panels registered

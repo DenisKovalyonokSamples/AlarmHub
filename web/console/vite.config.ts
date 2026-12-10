@@ -6,6 +6,10 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   server: {
+    // The auth flow lives in web/shared, one level above this app root.
+    fs: {
+      allow: [".."]
+    },
     port: 5173,
     strictPort: true,
     watch: {
