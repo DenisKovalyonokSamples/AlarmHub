@@ -1,3 +1,4 @@
+using AlarmHub.Notifications.Infrastructure.Retention;
 ﻿using AlarmHub.Notifications.Endpoints;
 using AlarmHub.Common.Configuration;
 using AlarmHub.Notifications.Infrastructure;
@@ -87,6 +88,13 @@ if (!string.IsNullOrWhiteSpace(serviceBusConnection))
 
     builder.Services.AddHostedService<IncidentOpenedConsumer>();
 }
+
+// Sent deliveries expire; failed and pending ones stay until somebody looks at them. The sweep runs
+// whether or not a broker is configured, so a local database is cleaned up too.
+builder.Services.Configure<NotificationRetentionOptions>(
+    builder.Configuration.GetSection(NotificationRetentionOptions.SectionName));
+builder.Services.AddScoped<NotificationRetentionSweeper>();
+builder.Services.AddHostedService<NotificationRetentionMonitor>();
 
 builder.Services.AddOpenTelemetry()
     .ConfigureResource(resource => resource.AddService("alarmhub-notifications"))

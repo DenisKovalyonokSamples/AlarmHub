@@ -61,6 +61,12 @@ internal static class IncidentsEndpoints
             .WithName("GetIncidentMetrics")
             .RequireAuthorization("alarms.read");
 
+        // The same numbers as /metrics, per severity, in the shape a spreadsheet expects.
+        group.MapGet("/metrics/export", ExportMetricsAsync)
+            .WithName("ExportIncidentMetrics")
+            .Produces(StatusCodes.Status200OK, contentType: "text/csv")
+            .RequireAuthorization("alarms.read");
+
         // Timeline of everything that happened to the incident, oldest first.
         group.MapGet("/{id:guid}/timeline", TimelineAsync)
             .WithName("GetIncidentTimeline")
@@ -278,6 +284,61 @@ internal static class IncidentsEndpoints
     /// The window is bounded (last 30 days) so the query stays cheap as history grows; older incidents
     /// belong in reporting, not in an operational dashboard.
     /// </remarks>
+    /// <summary>
+    /// Returns the thirty-day service levels as CSV, one row per severity.
+    /// </summary>
+    /// <remarks>
+    /// A customer asks "how fast do you react" in a spreadsheet, not in JSON; the export keeps the same
+    /// window as the JSON endpoint so the two can never disagree.
+    /// </remarks>
+    private static async Task<IResult> ExportMetricsAsync(
+        ProcessingDbContext dbContext,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken)
+    {
+        DateTimeOffset windowStart = timeProvider.GetUtcNow().AddDays(-30);
+
+        var rows = await dbContext.Incidents
+            .AsNoTracking()
+            .Where(incident => incident.OpenedAt >= windowStart)
+            .Select(incident => new
+            {
+                incident.Severity,
+                incident.Status,
+                incident.OpenedAt,
+                incident.AcknowledgedAt,
+                incident.ClosedAt
+            })
+            .ToListAsync(cancellationToken);
+
+        System.Text.StringBuilder csv = new();
+        csv.AppendLine("severity,opened,acknowledged,closed,mean_time_to_acknowledge_minutes,mean_time_to_close_minutes");
+
+        foreach (var group in rows.GroupBy(row => row.Severity).OrderBy(group => group.Key))
+        {
+            int acknowledged = group.Count(row => row.AcknowledgedAt is not null);
+            int closed = group.Count(row => row.ClosedAt is not null);
+
+            double? meanAcknowledge = Average(group
+                .Where(row => row.AcknowledgedAt is not null)
+                .Select(row => (row.AcknowledgedAt!.Value - row.OpenedAt).TotalMinutes));
+
+            double? meanClose = Average(group
+                .Where(row => row.ClosedAt is not null)
+                .Select(row => (row.ClosedAt!.Value - row.OpenedAt).TotalMinutes));
+
+            csv.Append(System.Globalization.CultureInfo.InvariantCulture,
+                $"{group.Key},{group.Count()},{acknowledged},{closed},{Format(meanAcknowledge)},{Format(meanClose)}");
+            csv.AppendLine();
+        }
+
+        return Results.Text(csv.ToString(), "text/csv", System.Text.Encoding.UTF8);
+    }
+
+    /// <summary>Renders an optional average with one decimal, or an empty cell.</summary>
+    private static string Format(double? value) =>
+        value is null ? string.Empty : Math.Round(value.Value, 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
     private static async Task<Ok<IncidentMetricsResponse>> MetricsAsync(
         ProcessingDbContext dbContext,
         TimeProvider timeProvider,

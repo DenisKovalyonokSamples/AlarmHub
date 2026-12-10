@@ -238,6 +238,27 @@ and are read through `TestSettings`, for the same reason the services read `apps
 environment must not mean editing test code.
 
 
+## Retention
+
+Two daily sweeps keep the databases honest without touching work in progress:
+
+- **Incidents.** Closed incidents older than `Retention:IncidentRetentionDays` (default 365) are removed.
+  Open incidents are never touched, however old: an incident nobody closed is a bug, not history.
+- **Notifications.** Sent deliveries older than `Retention:SentRetentionDays` (default 90) are removed;
+  failed and pending rows stay until somebody looks at them.
+
+Both sweeps run once at startup and then every `Retention:SweepIntervalHours`. A failed sweep logs a
+warning and waits for the next tick instead of stopping the timer.
+
+The service levels are also available as CSV for a spreadsheet, with the same thirty-day window the
+JSON endpoint uses:
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" http://localhost:5083/api/incidents/metrics/export
+# severity,opened,acknowledged,closed,mean_time_to_acknowledge_minutes,mean_time_to_close_minutes
+# Alarm,53,38,27,0.6,0.8
+```
+
 ## Observability
 
 Traces answer "what happened to this alarm"; the counters answer "is the platform behaving". Both
@@ -293,6 +314,7 @@ message that names it.
 | `Notifications:DefaultRecipient` | Inbox that receives alerts for a site without contacts |
 | `Panels:OfflineAfterMinutes`, `Panels:SweepIntervalSeconds` | Liveness thresholds |
 | `RateLimit:PermitLimit`, `RateLimit:WindowSeconds` | Per-panel ingestion limit and window; the API reuses the same keys for its per-client limit |
+| `Retention:IncidentRetentionDays`, `Retention:SentRetentionDays` | How long closed incidents and sent notifications are kept |
 | `Identity:DemoClientSecret`, `Identity:DevPassword` | Development credentials for the seeded clients |
 | `OpenTelemetry:Endpoint` | OTLP collector endpoint |
 

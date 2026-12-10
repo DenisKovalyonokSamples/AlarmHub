@@ -1,3 +1,4 @@
+using AlarmHub.Processing.Infrastructure.Retention;
 ﻿using AlarmHub.Processing.Endpoints;
 using AlarmHub.Common.Configuration;
 using AlarmHub.Processing.Infrastructure;
@@ -94,6 +95,12 @@ else
 }
 
 builder.Services.AddHostedService<OutboxDispatcher>();
+
+// Closed incidents expire; open ones never do, however old.
+builder.Services.Configure<RetentionOptions>(
+    builder.Configuration.GetSection(RetentionOptions.SectionName));
+builder.Services.AddScoped<IncidentRetentionSweeper>();
+builder.Services.AddHostedService<IncidentRetentionMonitor>();
 
 builder.Services.AddOpenTelemetry()
     .ConfigureResource(resource => resource.AddService("alarmhub-processing"))
