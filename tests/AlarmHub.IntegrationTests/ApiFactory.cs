@@ -19,7 +19,7 @@ namespace AlarmHub.IntegrationTests;
 /// A real database is used on purpose: the interesting bugs live in the EF mapping (owned types,
 /// unique indexes, enum conversions), and an in-memory provider would hide them.
 /// </remarks>
-public sealed class ApiFactory : WebApplicationFactory<Customer>, IAsyncLifetime
+public class ApiFactory : WebApplicationFactory<Customer>, IAsyncLifetime
 {
     private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:17-alpine")
         .WithDatabase("alarmhub_api")
@@ -60,11 +60,22 @@ public sealed class ApiFactory : WebApplicationFactory<Customer>, IAsyncLifetime
 
         builder.ConfigureAppConfiguration((_, configuration) =>
         {
-            configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            Dictionary<string, string?> settings = new()
             {
                 ["ConnectionStrings:AlarmHub"] = _postgres.GetConnectionString()
-            });
+            };
+
+            // Subclasses tighten specific limits; the default keeps the production values.
+            ApplyExtraSettings(settings);
+
+            configuration.AddInMemoryCollection(settings);
         });
+    }
+
+    /// <summary>Adds or overrides settings for a subclass, for example a smaller rate limit.</summary>
+    /// <param name="settings">Settings about to be handed to the host.</param>
+    protected virtual void ApplyExtraSettings(Dictionary<string, string?> settings)
+    {
     }
 
     /// <summary>Runs an action with a scoped DbContext, used by assertions.</summary>

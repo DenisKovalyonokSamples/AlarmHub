@@ -1,5 +1,6 @@
 ﻿using AlarmHub.Api.Endpoints;
 using AlarmHub.Common.Configuration;
+using AlarmHub.Api.Infrastructure;
 using AlarmHub.Api.Infrastructure.Incidents;
 using AlarmHub.Api.Infrastructure.Panels;
 using AlarmHub.Api.Infrastructure.Persistence;
@@ -23,7 +24,12 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 // Built-in OpenAPI document is exposed in development at /openapi/v1.json.
 builder.Services.AddOpenApi();
 
-builder.Services.AddHealthChecks();
+// Readiness = the API can reach its database; liveness stays a plain process check.
+builder.Services.AddHealthChecks()
+    .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"]);
+
+// One noisy client must not starve the others; the limiter is partitioned per OAuth client.
+builder.Services.AddApiRateLimiting(builder.Configuration);
 
 // The allowed browser origins live in configuration: the console and the portal run on different
 // ports in development and on different host names in production.
@@ -153,8 +159,14 @@ app.UseAuthorization();
 
 // Liveness answers "is the process alive"; readiness is the endpoint a load balancer should use.
 
+app.UseRateLimiter();
+
 app.MapHealthChecks("/health/live");
-app.MapHealthChecks("/health/ready");
+app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    // Only the checks tagged ready run here, so a slow database probe never marks the process dead.
+    Predicate = check => check.Tags.Contains("ready")
+});
 
 app.MapCustomersEndpoints();
 app.MapSitesEndpoints();
@@ -173,4 +185,5 @@ app.Run();
 public partial class Program
 {
 }
+
 

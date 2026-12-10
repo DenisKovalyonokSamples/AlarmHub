@@ -62,6 +62,11 @@ Every service owns its database. Nothing is shared except the integration contra
 - **Per-panel rate limiting.** A device with a stuck retry loop cannot push real alarms out of the
   queue: the ingest endpoint allows 120 events per minute per panel key (`RateLimit` in
   `appsettings.json`), answers `429` with `Retry-After`, and counts the refusals in a metric.
+- **Per-client rate limiting.** The operations API allows 300 requests per minute per OAuth client, so
+  one runaway script cannot starve the console. Probes and the internal routes are outside the limiter:
+  throttling a readiness check would pull a healthy app out of rotation.
+- **Separate liveness and readiness.** `/health/live` answers as long as the process runs;
+  `/health/ready` also proves the database is reachable, which is what a load balancer should use.
 - **Tracing.** The outbox row stores the W3C `traceparent`, the dispatcher resumes it before publishing
   and consumers continue it, so one trace covers `ingest → processing → notifications`.
 - **Authorization.** Tokens are validated against the identity service (or Auth0 via `Auth:Authority`);
@@ -287,7 +292,7 @@ message that names it.
 | `ServiceBus:Topic`, `:PublishTopic`, `:Subscription` | Topology names, so a second environment can use its own |
 | `Notifications:DefaultRecipient` | Inbox that receives alerts for a site without contacts |
 | `Panels:OfflineAfterMinutes`, `Panels:SweepIntervalSeconds` | Liveness thresholds |
-| `RateLimit:PermitLimit`, `RateLimit:WindowSeconds` | Per-panel ingestion limit and its window |
+| `RateLimit:PermitLimit`, `RateLimit:WindowSeconds` | Per-panel ingestion limit and window; the API reuses the same keys for its per-client limit |
 | `Identity:DemoClientSecret`, `Identity:DevPassword` | Development credentials for the seeded clients |
 | `OpenTelemetry:Endpoint` | OTLP collector endpoint |
 
