@@ -16,6 +16,10 @@ param consoleOrigin string
 @description('Public origin of the customer portal.')
 param portalOrigin string
 
+@secure()
+@description('Application Insights connection string; empty disables the exporter.')
+param appInsightsConnectionString string = ''
+
 var imageRoot = '${registryLoginServer}/alarmhub'
 
 // Each app is written out explicitly instead of looping over a configuration array: the environment
@@ -55,6 +59,7 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = {
           image: '${imageRoot}-api:${imageTag}'
           env: [
             { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' }
+            { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsightsConnectionString }
             { name: 'ConnectionStrings__AlarmHub', secretRef: 'postgres' }
             { name: 'Auth__Authority', value: 'https://alarmhub-identity' }
             { name: 'Services__IngestBaseAddress', value: 'http://alarmhub-ingest' }
@@ -107,6 +112,7 @@ resource identityApp 'Microsoft.App/containerApps@2024-03-01' = {
           image: '${imageRoot}-identity:${imageTag}'
           env: [
             { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' }
+            { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsightsConnectionString }
             { name: 'ConnectionStrings__Identity', secretRef: 'postgres' }
             { name: 'Identity__DemoClientSecret', secretRef: 'demo-secret' }
             { name: 'Cors__AllowedOrigins__0', value: consoleOrigin }
@@ -157,6 +163,7 @@ resource ingestApp 'Microsoft.App/containerApps@2024-03-01' = {
           image: '${imageRoot}-ingest:${imageTag}'
           env: [
             { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' }
+            { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsightsConnectionString }
             { name: 'ConnectionStrings__Ingest', secretRef: 'postgres' }
             { name: 'ConnectionStrings__ServiceBus', secretRef: 'servicebus' }
             { name: 'Services__ApiBaseAddress', value: 'http://alarmhub-api' }
@@ -206,6 +213,7 @@ resource processingApp 'Microsoft.App/containerApps@2024-03-01' = {
           image: '${imageRoot}-processing:${imageTag}'
           env: [
             { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' }
+            { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsightsConnectionString }
             { name: 'ConnectionStrings__Processing', secretRef: 'postgres' }
             { name: 'ConnectionStrings__ServiceBus', secretRef: 'servicebus' }
             { name: 'Services__ApiBaseAddress', value: 'http://alarmhub-api' }
@@ -258,6 +266,7 @@ resource notificationsApp 'Microsoft.App/containerApps@2024-03-01' = {
           image: '${imageRoot}-notifications:${imageTag}'
           env: [
             { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' }
+            { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsightsConnectionString }
             { name: 'ConnectionStrings__Notifications', secretRef: 'postgres' }
             { name: 'ConnectionStrings__ServiceBus', secretRef: 'servicebus' }
             { name: 'Notifications__DefaultRecipient', value: 'operations@alarmhub.example' }

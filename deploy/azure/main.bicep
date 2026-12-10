@@ -67,6 +67,18 @@ resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2022-10-01' = {
   }
 }
 
+// Traces and business metrics go to Application Insights, which writes into the same workspace as
+// the container logs: one place to look when an alarm stops moving.
+resource applicationInsights 'Microsoft.Insights/components@2020-02-02' = {
+  name: '${namePrefix}-appi'
+  location: location
+  kind: 'web'
+  properties: {
+    Application_Type: 'web'
+    WorkspaceResourceId: logAnalytics.id
+  }
+}
+
 resource environment 'Microsoft.App/managedEnvironments@2024-03-01' = {
   name: environmentName
   location: location
@@ -251,6 +263,7 @@ module apps 'apps.bicep' = {
     keyVaultUri: keyVault.properties.vaultUri
     consoleOrigin: 'https://${web.outputs.consoleHostName}'
     portalOrigin: 'https://${web.outputs.portalHostName}'
+    appInsightsConnectionString: applicationInsights.properties.ConnectionString
   }
   dependsOn: [
     keyVaultSecretsUser

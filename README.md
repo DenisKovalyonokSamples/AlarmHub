@@ -247,7 +247,9 @@ leave the services through the same OTLP pipeline:
 | `AlarmHub.Notifications` | `notifications_sent` | deliveries that actually left |
 | `AlarmHub.Notifications` | `notifications_deferred` | alerts quiet hours kept for the morning |
 
-Locally the collector prints both pipelines, so the counters are visible without any account:
+Locally the collector prints both pipelines, so the counters are visible without any account. In Azure
+the same telemetry also leaves through the Azure Monitor exporter, which is enabled by
+`APPLICATIONINSIGHTS_CONNECTION_STRING` — present only in the deployment, so local runs are unaffected:
 
 ```bash
 docker logs alarmhub-otel 2>&1 | grep -E 'device_events|incidents_opened|notifications_'

@@ -8,6 +8,7 @@ Everything the platform needs, in two Bicep files:
 | Container Apps environment + Log Analytics | runtime for the services, logs in one workspace |
 | PostgreSQL flexible server (B1ms, 32 GB) | one database per service: `alarmhub_api`, `alarmhub_ingest`, `alarmhub_processing`, `alarmhub_notifications`, `alarmhub_identity` |
 | Service Bus (Standard) | topics `device-events` (subscription `processing`) and `incidents` (subscription `notifications`), dead-lettering on expiry |
+| Application Insights (workspace-based) | traces and business metrics; every app receives `APPLICATIONINSIGHTS_CONNECTION_STRING` |
 | Key Vault (RBAC) | connection strings and the demo client secret; the apps read them with a managed identity |
 | User-assigned managed identity | pulls images (`AcrPull`) and reads secrets (`Key Vault Secrets User`) |
 | Five container apps | api, identity, ingest, processing, notifications вЂ” all on port 8080 |
@@ -68,6 +69,17 @@ runtime and are deployed by uploading the built bundle, which is exactly what th
 2. `/config.json` is written into `dist/` with the addresses of this environment, so the same bundle
    can be redeployed elsewhere without a rebuild;
 3. `Azure/static-web-apps-deploy` uploads `web/console/dist` and `web/portal/dist`.
+
+## Observability in Azure
+
+Application Insights is created in the same template and its connection string is handed to every
+container app. The services keep the OTLP exporter for local runs and add the Azure Monitor exporter
+when that variable is present, so a deployment needs no code change — only the connection string that
+the template already provides.
+
+The counters from the README (`incidents_opened`, `notifications_sent`, `notifications_deferred`,
+`device_events_throttled`) arrive as custom metrics, which is what a business alert should watch:
+`notifications_sent` flat for fifteen minutes means the platform is silent while alarms keep coming.
 
 The services allow these two origins through `Cors__AllowedOrigins__0/__1`, which the template fills
 from the static site host names, so CORS follows the deployment instead of a hardcoded list.

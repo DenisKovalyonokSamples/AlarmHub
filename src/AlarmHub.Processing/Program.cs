@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using OpenTelemetry.Metrics;
+using Azure.Monitor.OpenTelemetry.AspNetCore;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
@@ -125,6 +126,16 @@ builder.Services.AddOpenTelemetry()
             }
         }));
 
+// Azure Monitor is a second exporter, not a replacement: locally the OTLP collector prints the
+// telemetry, in Azure Application Insights stores it. Empty connection string means local run.
+string? appInsightsConnectionString = builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"];
+
+if (!string.IsNullOrWhiteSpace(appInsightsConnectionString))
+{
+    builder.Services.AddOpenTelemetry().UseAzureMonitor(options =>
+        options.ConnectionString = appInsightsConnectionString);
+}
+
 WebApplication app = builder.Build();
 
 // Development convenience: apply migrations at startup (production uses `dotnet ef database update`).
@@ -159,4 +170,5 @@ app.Run();
 public partial class Program
 {
 }
+
 
