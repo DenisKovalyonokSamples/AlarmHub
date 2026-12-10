@@ -233,6 +233,10 @@ dotnet test AlarmHub.slnx
 - **Integration** — API and ingest booted against throwaway PostgreSQL containers; idempotency and
   HTTP contracts verified over real HTTP.
 
+The browser smoke runs keep their screenshots in `web/*/e2e/artifacts`, which is ignored by git and
+uploaded by CI. The images this README shows are curated on purpose: regenerating documentation on
+every run would turn the diff into noise and hide the change under review.
+
 Host names, origins and addresses the tests need live in `tests/AlarmHub.TestSupport/appsettings.test.json`
 and are read through `TestSettings`, for the same reason the services read `appsettings.json`: changing an
 environment must not mean editing test code.

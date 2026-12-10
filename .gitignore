@@ -58,3 +58,6 @@ dist/
 *.tmpdir/
 *.local
 
+
+# Screenshots from an end-to-end run are build output, not documentation.
+web/*/e2e/artifacts/

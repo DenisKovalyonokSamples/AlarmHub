@@ -1,6 +1,13 @@
+import { fileURLToPath } from "node:url";
 ﻿// End-to-end smoke of the customer portal: seed a customer with a panel, push one alarm through the
 // real ingest pipeline, then sign in, arm the panel and open the incident timeline.
 import { chromium } from "playwright";
+
+// Screenshots are evidence for a failing run, not documentation: they land in e2e/artifacts, which is
+// git-ignored and uploaded by CI. The images the README shows are curated and updated on purpose.
+// Resolved against this file, not the shell's working directory, so `node e2e/...` from any folder
+// writes to the same place.
+const SHOTS = process.env.SCREENSHOT_DIR ?? fileURLToPath(new URL("artifacts", import.meta.url));
 
 const API = "http://localhost:5080";
 const INGEST = "http://localhost:5081";
@@ -96,7 +103,7 @@ page.on("response", (response) => {
 });
 
 await page.goto(PORTAL, { waitUntil: "networkidle" });
-await page.screenshot({ path: "../../docs/portal-signin.png" });
+await page.screenshot({ path: `${SHOTS}/portal-signin.png` });
 
 await page.getByRole("button", { name: "Sign in" }).click();
 await page.waitForURL(/\/connect\/authorize/, { timeout: 30000 });
@@ -128,7 +135,7 @@ await page.waitForSelector(".history .timeline .badge", { timeout: 30000 });
 console.log(`timeline entries=${await page.locator(".history .timeline li").count()}`);
 console.log(`page errors=${(await page.locator(".error").allInnerTexts()).join(" | ")}`);
 
-await page.screenshot({ path: "../../docs/portal-history.png" });
+await page.screenshot({ path: `${SHOTS}/portal-history.png` });
 
 // Alert contacts: add one through the form and check it lands in the list.
 await page.getByRole("button", { name: "Add contact" }).first().click();
@@ -138,7 +145,7 @@ await page.locator(".contact-form button[type='submit']").click();
 await page.waitForSelector(".contact-list li:has-text('Night guard')", { timeout: 30000 });
 console.log(`contacts=${await page.locator(".contact-list li").count()}`);
 
-await page.screenshot({ path: "../../docs/portal-contacts.png" });
+await page.screenshot({ path: `${SHOTS}/portal-contacts.png` });
 await browser.close();
 
 
